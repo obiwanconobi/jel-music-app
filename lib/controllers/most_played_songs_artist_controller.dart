@@ -1,21 +1,27 @@
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/mappers.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
 import 'package:jel_music/models/songs.dart';
-import 'package:jel_music/providers/music_controller_provider.dart';
 
 class MostPlayedSongsArtistController{
 
   var songs = <ModelSongs>[];
   Mappers mapper = Mappers();
   SongsHelper  songsHelper = SongsHelper();
+  LogHandler logger = LogHandler();
   String? artistName;
   Future<List<ModelSongs>> onInit() async {
     try {
       songs = await fetchSongs();
       return songs;
-    } catch (error) {
-      // Handle errors if needed
-
+    } catch (error, st) {
+      await logger.logError(
+        summary: "Couldn't load the most played songs for this artist",
+        error: error,
+        stackTrace: st,
+        source: 'MostPlayedSongsArtistController.onInit',
+        context: {'artist': artistName},
+      );
       rethrow; // Rethrow the error if necessary
     }
   }

@@ -7,6 +7,7 @@ import 'package:get_it/get_it.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:jel_music/controllers/music_controller.dart';
 import 'package:jel_music/handlers/ihandler.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/handlers/quick_actions_handler.dart';
 import 'package:jel_music/helpers/conversions.dart';
 import 'package:jel_music/helpers/localisation.dart';
@@ -74,11 +75,14 @@ class _ControlsState extends State<Controls> {
   _goHome()async{
     Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false).then((_){
       _quickActionsHandler.resetBool();
-    }).catchError(onError);
-  }
-
-  void onError(){
-
+    }).catchError((Object e, StackTrace st) {
+      LogHandler().logError(
+        summary: "Couldn't return to the home page",
+        error: e,
+        stackTrace: st,
+        source: 'Controls._goHome',
+      );
+    });
   }
 
   _returnHome()async{

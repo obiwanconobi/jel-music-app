@@ -4,6 +4,7 @@ import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:jel_music/handlers/ihandler.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/apihelper.dart';
 import 'package:jel_music/helpers/mappers.dart';
 import 'package:jel_music/hive/classes/albums.dart';
@@ -25,6 +26,7 @@ class SongsController {
     String baseServerUrl = "";
     late IHandler jellyfinHandler;
     String serverType = "";
+    LogHandler logger = LogHandler();
   Future<List<ModelSongs>> onInit() async{
 
     try {
@@ -34,36 +36,81 @@ class SongsController {
      // songs = await fetchSongs(albumId!);
      songs = await _getSongsFromBox(artistId!, albumId!);
       return songs;
-    } catch (error) {
-      // Handle errors if needed
-     
+    } catch (error, st) {
+      await logger.logError(
+        summary: "Couldn't load songs for this album",
+        error: error,
+        stackTrace: st,
+        source: 'SongsController.onInit',
+        context: {'artistId': artistId, 'albumId': albumId},
+      );
       rethrow; // Rethrow the error if necessary
     }
   }
 
   uploadArt(String albumId, XFile xfile)async{
-    File file = File(xfile.path);
-    await jellyfinHandler.uploadArt(albumId, file);
+    try {
+      File file = File(xfile.path);
+      await jellyfinHandler.uploadArt(albumId, file);
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't upload the album artwork",
+        error: e,
+        stackTrace: st,
+        source: 'SongsController.uploadArt',
+        context: {'albumId': albumId},
+      );
+    }
   }
 
   tryGetArt(String artist, String album)async{
-    await jellyfinHandler.tryGetArt(artist, album);
+    try {
+      await jellyfinHandler.tryGetArt(artist, album);
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't fetch the album artwork",
+        error: e,
+        stackTrace: st,
+        source: 'SongsController.tryGetArt',
+        context: {'artist': artist, 'album': album},
+      );
+    }
   }
 
   toggleFavouriteSong(String itemId, bool current)async{
-    await jellyfinHandler.updateFavouriteStatus(itemId, current);
+    try {
+      await jellyfinHandler.updateFavouriteStatus(itemId, current);
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't update the favourite status for this song",
+        error: e,
+        stackTrace: st,
+        source: 'SongsController.toggleFavouriteSong',
+        context: {'songId': itemId},
+      );
+    }
   }
 
   toggleFavourite(String artist, String title, bool favourite)async{
-    await albumHelper.openBox();
-    Albums? album = albumHelper.returnAlbum(artist, title);
-    album!.favourite = favourite;
-    albumHelper.updateAlbum(album, album.key);
+    try {
+      await albumHelper.openBox();
+      Albums? album = albumHelper.returnAlbum(artist, title);
+      album!.favourite = favourite;
+      albumHelper.updateAlbum(album, album.key);
 
-    if(serverType == "Jellyfin"){
-      jellyfinHandler.updateFavouriteStatus(album.id, !favourite);
-    }else if(serverType == "PanAudio" || serverType == "Subsonic"){
-      jellyfinHandler.updateFavouriteAlbum(album.id, favourite);
+      if(serverType == "Jellyfin"){
+        jellyfinHandler.updateFavouriteStatus(album.id, !favourite);
+      }else if(serverType == "PanAudio" || serverType == "Subsonic"){
+        jellyfinHandler.updateFavouriteAlbum(album.id, favourite);
+      }
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't update the favourite status for this album",
+        error: e,
+        stackTrace: st,
+        source: 'SongsController.toggleFavourite',
+        context: {'artist': artist, 'album': title},
+      );
     }
 
 
@@ -83,7 +130,17 @@ class SongsController {
   }
 
   Future<void> addSongToPlaylist(String songId, String playlistId)async{
-    await jellyfinHandler.addSongToPlaylist(songId, playlistId);
+    try {
+      await jellyfinHandler.addSongToPlaylist(songId, playlistId);
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't add the song to the playlist",
+        error: e,
+        stackTrace: st,
+        source: 'SongsController.addSongToPlaylist',
+        context: {'songId': songId, 'playlistId': playlistId},
+      );
+    }
   }
 
   Future<List<ModelSongs>> returnDownloaded()async{
@@ -119,9 +176,14 @@ class SongsController {
       //  _isLoading = false;
        // setState(() {});
       }
-    } catch (e) {
-      //log error
-
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't fetch album songs from the server",
+        error: e,
+        stackTrace: st,
+        source: 'SongsController._getSongsData',
+        context: {'albumId': albumIdVal},
+      );
     }
    }
 
@@ -137,8 +199,14 @@ class SongsController {
           String length = _ticksToTimestampString(song["RunTimeTicks"] ?? 0);
           var imgUrl = "$baseServerUrl/Items/$songId/Images/Primary?fillHeight=480&fillWidth=480&quality=96";
           songsList.add(ModelSongs(id: song["Id"], trackNumber: trackNumber, artistId: song["ArtistItems"][0]["Id"], title: song["Name"],artist: song["ArtistItems"][0]["Name"], albumPicture: imgUrl, album: song["Album"], albumId: song["AlbumId"], length: length, favourite: song["UserData"]["IsFavorite"]));
-        }catch(e){
-          //log error
+        }catch(e, st){
+          await logger.logError(
+            summary: "Couldn't read a song returned by the server",
+            error: e,
+            stackTrace: st,
+            source: 'SongsController.fetchSongs',
+            context: {'albumId': albumId, 'songId': song["Id"], 'title': song["Name"]},
+          );
         }
     }
     songsList.sort((a, b) => a.trackNumber!.compareTo(b.trackNumber ?? 0));

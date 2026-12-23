@@ -5,7 +5,6 @@ import 'package:get_storage/get_storage.dart';
 import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/androidid.dart';
 import 'package:jel_music/helpers/apihelper.dart';
-import 'package:jel_music/models/log.dart';
 
 
 class ApiController{
@@ -43,15 +42,26 @@ class ApiController{
 
       if (res.statusCode == 200) {
         await GetStorage().write('accessToken', json.decode(res.body)["AccessToken"]);
-         logger.addToLog(LogModel(logMessage: "Login Successful", logDateTime:DateTime.now(), logType: "INFO"));
+        await logger.logInfo(
+          'Login successful',
+          source: 'ApiController.login',
+        );
 
       } else {
-        logger.addToLog(LogModel(logMessage: "Failed o login with username: $username at the url: $baseServerUrl", logDateTime:DateTime.now(), logType: "ERROR"));
-        //log error
+        await logger.logError(
+          summary: "Couldn't log in to the server",
+          details: 'HTTP ${res.statusCode} from $baseServerUrl/Users/AuthenticateByName',
+          source: 'ApiController.login',
+        );
       }
 
-    } catch (e) {
-      //log error
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't log in to the server",
+        error: e,
+        stackTrace: st,
+        source: 'ApiController.login',
+      );
     }
   }
 
@@ -74,9 +84,13 @@ class ApiController{
           if (res.statusCode == 200) {
             return json.decode(res.body);
           }
-        } catch (e) {
-           logger.addToLog(LogModel(logMessage: "Failed to get user. $e", logDateTime:DateTime.now(), logType: "ERROR"));
-           
+        } catch (e, st) {
+          await logger.logError(
+            summary: "Couldn't load the user details from the server",
+            error: e,
+            stackTrace: st,
+            source: 'ApiController.getUser',
+          );
           rethrow;
         }
   }
@@ -91,8 +105,14 @@ class ApiController{
           if (res.statusCode == 200) {
             return json.decode(res.body);
           }
-        } catch (e) {
-           logger.addToLog(LogModel(logMessage: "Failed to get similar items. $e", logDateTime:DateTime.now(), logType: "ERROR"));
+        } catch (e, st) {
+          await logger.logError(
+            summary: "Couldn't load similar items from the server",
+            error: e,
+            stackTrace: st,
+            source: 'ApiController.getSimilarItems',
+            context: {'itemId': itemId},
+          );
           rethrow;
         }
   }

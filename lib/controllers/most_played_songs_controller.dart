@@ -1,4 +1,5 @@
 import 'package:get_storage/get_storage.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/mappers.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
 import 'package:jel_music/models/songs.dart';
@@ -10,13 +11,18 @@ class MostPlayedSongsController{
   String baseServerUrl = GetStorage().read('serverUrl') ?? "ERROR";
   SongsHelper  songsHelper = SongsHelper();
   Mappers mapper = Mappers();
+  LogHandler logger = LogHandler();
   Future<List<ModelSongs>> onInit() async {
     try {
       songs = await fetchSongs();
       return songs;
-    } catch (error) {
-      // Handle errors if needed
-
+    } catch (error, st) {
+      await logger.logError(
+        summary: "Couldn't load the most played songs",
+        error: error,
+        stackTrace: st,
+        source: 'MostPlayedSongsController.onInit',
+      );
       rethrow; // Rethrow the error if necessary
     }
   }

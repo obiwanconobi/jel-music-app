@@ -1,5 +1,6 @@
 import 'package:get_it/get_it.dart';
 import 'package:jel_music/handlers/ihandler.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/hive/classes/albums.dart';
 import 'package:jel_music/hive/helpers/albums_hive_helper.dart';
 import 'package:jel_music/models/album.dart';
@@ -15,6 +16,7 @@ class LatestAlbumsController {
     String serverType = "";
     AlbumsHelper albumHelper = AlbumsHelper();
     late IHandler handler;
+    LogHandler logger = LogHandler();
 
      Future<List<Album>> onInit() async {
        baseServerUrl = GetStorage().read('serverUrl') ?? "ERROR";
@@ -23,7 +25,14 @@ class LatestAlbumsController {
       try {
           albums = await handler.returnLatestAlbums();
         return albums;
-      } catch (error) {
+      } catch (error, st) {
+        await logger.logError(
+          summary: "Couldn't load the latest albums",
+          error: error,
+          stackTrace: st,
+          source: 'LatestAlbumsController.onInit',
+          context: {'serverType': serverType},
+        );
         rethrow; // Rethrow the error if necessary
       }
   }

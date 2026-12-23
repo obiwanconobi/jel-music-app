@@ -67,10 +67,20 @@ class _MyWidgetState extends State<SettingsPage> {
 
 
   _login()async{
-    if(_selectedOption == "Jellyfin"){
-      await _jellyfinLogin();
-    }else if (_selectedOption == "Subsonic"){
-      await _subSoniclogin();
+    try {
+      if(_selectedOption == "Jellyfin"){
+        await _jellyfinLogin();
+      }else if (_selectedOption == "Subsonic"){
+        await _subSoniclogin();
+      }
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't save the login details",
+        error: e,
+        stackTrace: st,
+        source: 'SettingsPage._login',
+        context: {'serverType': _selectedOption},
+      );
     }
   }
 
@@ -101,7 +111,7 @@ class _MyWidgetState extends State<SettingsPage> {
 
   getLogInfo()async{
     await logger.openBox();
-    logHistory = logger.listFromLog();
+    logHistory = await logger.listFromLog();
     StringBuffer logBuffer = StringBuffer();
     for (var log in logHistory) {
       logBuffer.writeln(log.logMessage);
@@ -175,28 +185,58 @@ _getVersionNumber()async{
 
 
   void scan()async{
-    await syncHelper.scan();
+    try {
+      await syncHelper.scan();
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't start a library scan",
+        error: e,
+        stackTrace: st,
+        source: 'SettingsPage.scan',
+        context: {'serverType': _selectedOption},
+      );
+    }
   }
   
   void sync()async{
     /* helper.getAllArtists();
     albumsHelper.getAllAlbums(); */
-    syncHelper = GetIt.instance<ISyncHelper>(instanceName: _selectedOption);
-  if(_selectedOption == "Jellyfin"){
-   await syncHelper.runSync(true);
-  }else if (_selectedOption == "Subsonic"){
-    await syncHelper.runSync(true);
-  }else if(_selectedOption == "PanAudio"){
-    await syncHelper.runSync(true);
-    //await panaudioSyncHelper.runSync(true);
-  }
+    try {
+      syncHelper = GetIt.instance<ISyncHelper>(instanceName: _selectedOption);
+      if(_selectedOption == "Jellyfin"){
+       await syncHelper.runSync(true);
+      }else if (_selectedOption == "Subsonic"){
+        await syncHelper.runSync(true);
+      }else if(_selectedOption == "PanAudio"){
+        await syncHelper.runSync(true);
+        //await panaudioSyncHelper.runSync(true);
+      }
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't sync the music library",
+        error: e,
+        stackTrace: st,
+        source: 'SettingsPage.sync',
+        context: {'serverType': _selectedOption},
+      );
+    }
 
   }
 
   void clear()async{
-    await helper.clearArtists();
-    await albumsHelper.clearAlbums();
-    await syncHelper.clearSongs();
+    try {
+      await helper.clearArtists();
+      await albumsHelper.clearAlbums();
+      await syncHelper.clearSongs();
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't clear the local music library",
+        error: e,
+        stackTrace: st,
+        source: 'SettingsPage.clear',
+        context: {'serverType': _selectedOption},
+      );
+    }
   }
 
   void toggleTheme(){
@@ -267,8 +307,13 @@ _getVersionNumber()async{
 
       }
 
-    }catch(e){
-      await logger.addToLog(LogModel(logType: "Error", logMessage: "Error getting cached songs", logDateTime: DateTime.now()));
+    }catch(e, st){
+      await logger.logError(
+        summary: "Couldn't read cached songs",
+        error: e,
+        stackTrace: st,
+        source: 'SettingsPage.getCachedSongs',
+      );
     }
 
   }

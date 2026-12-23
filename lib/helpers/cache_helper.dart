@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 
 class CacheHelper{
   static const _artworkAuthority = 'com.pansoft.jel_music.artwork';
@@ -15,8 +16,14 @@ class CacheHelper{
       final file = await CachedNetworkImageProvider.defaultCacheManager.getSingleFile(imageUrl);
       return fileToContentUri(file);
 
-    }catch(e){
-      print('Error getting cached image: $e');
+    }catch(e, st){
+      await LogHandler().logWarning(
+        summary: "Couldn't load the album artwork",
+        error: e,
+        stackTrace: st,
+        source: 'CacheHelper.getCachedImage',
+        context: {'imageUrl': imageUrl},
+      );
       return null;
     }
   }

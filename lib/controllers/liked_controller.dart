@@ -1,3 +1,4 @@
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/mappers.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
 import 'package:jel_music/models/songs.dart';
@@ -11,13 +12,18 @@ class LikedController {
     String baseServerUrl = GetStorage().read('serverUrl') ?? "ERROR";
     SongsHelper  songsHelper = SongsHelper();
     Mappers mapper = Mappers();
+    LogHandler logger = LogHandler();
      Future<List<ModelSongs>> onInit() async {
     try {
       songs = await fetchSongs();
       return songs;
-    } catch (error) {
-      // Handle errors if needed
-     
+    } catch (error, st) {
+      await logger.logError(
+        summary: "Couldn't load liked songs",
+        error: error,
+        stackTrace: st,
+        source: 'LikedController.onInit',
+      );
       rethrow; // Rethrow the error if necessary
     }
   }

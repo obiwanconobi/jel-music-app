@@ -1,8 +1,8 @@
-import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:jel_music/controllers/lyrics_page_controller.dart';
 import 'package:jel_music/controllers/music_controller.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/conversions.dart';
 import 'package:jel_music/models/synced_lyrics.dart';
 import 'package:jel_music/providers/music_controller_provider.dart';
@@ -88,31 +88,50 @@ class _LyricsPageState extends State<LyricsPage> {
 
 
   _getData()async{
-    final current = MusicControllerProvider.of(context, listen: false).currentSource;
-    final regex = RegExp(r'^\[\d{2}:\d{2}\.\d{2}\]\s*');
-    controller.track = current?.tag.title;
-    songTitle = controller.track;
-    controller.artist = current?.tag.album;
-    setState(() {
-      synced = false;
-      syncedLyrics.clear();
-      lyricsFuture = "";
-    });
-
-    var test = await controller.onInit();
-    setState(() {
-      if(test.startsWith("[")){
-        synced = true;
-        int counter = 0;
-        for(var line in test.split('\n')){
-          var timestamp = line.replaceRange(10,line.length, '');
-          var value = line.replaceRange(0, 10, '');
-          syncedLyrics.add(SyncedLyrics(index: counter, timeStamp: timestamp, value: value, active: false));
-          counter++;
-        }
+    try {
+      final current = MusicControllerProvider.of(context, listen: false).currentSource;
+      final regex = RegExp(r'^\[\d{2}:\d{2}\.\d{2}\]\s*');
+      controller.track = current?.tag.title;
+      songTitle = controller.track;
+      controller.artist = current?.tag.album;
+      if (mounted) {
+        setState(() {
+          synced = false;
+          syncedLyrics.clear();
+          lyricsFuture = "";
+        });
       }
-      lyricsFuture = test;
-    });
+
+      var test = await controller.onInit();
+      if (!mounted) return;
+      setState(() {
+        if(test.startsWith("[")){
+          synced = true;
+          int counter = 0;
+          for(var line in test.split('\n')){
+            var timestamp = line.replaceRange(10,line.length, '');
+            var value = line.replaceRange(0, 10, '');
+            syncedLyrics.add(SyncedLyrics(index: counter, timeStamp: timestamp, value: value, active: false));
+            counter++;
+          }
+        }
+        lyricsFuture = test;
+      });
+    } catch (e, st) {
+      await LogHandler().logError(
+        summary: "Couldn't display lyrics for the current song",
+        error: e,
+        stackTrace: st,
+        source: 'LyricsPage._getData',
+        context: {'artist': controller.artist, 'track': controller.track},
+      );
+      if (!mounted) return;
+      setState(() {
+        synced = false;
+        syncedLyrics.clear();
+        lyricsFuture = "No Lyrics Available";
+      });
+    }
 
   }
 

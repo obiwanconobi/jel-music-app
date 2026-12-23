@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:get_storage/get_storage.dart';
 import 'package:hive/hive.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/apihelper.dart';
 import 'package:jel_music/hive/classes/albums.dart';
 import 'package:jel_music/hive/classes/artists.dart';
@@ -12,6 +13,7 @@ class ArtistsHelper{
   var accessToken = GetStorage().read('accessToken');
   var baseServerUrl = GetStorage().read('serverUrl');
    ApiHelper apiHelper = ApiHelper();
+   LogHandler logger = LogHandler();
 
 
    getValues(){
@@ -41,7 +43,13 @@ class ArtistsHelper{
       var artists = artistBox.values.where((artists) => artists.favourite == true).toList();
       artists.sort((a, b) => b.playCount.compareTo(a.playCount));
       return artists;
-    }catch(e){
+    }catch(e, st){
+      logger.logError(
+        summary: "Couldn't load favourite artists from local storage",
+        error: e,
+        stackTrace: st,
+        source: 'ArtistsHelper.returnFavouriteArtistsByPlayCount',
+      );
       return [];
     }
 
@@ -92,9 +100,14 @@ class ArtistsHelper{
 
         try{
           artistBox.put(artist.id,artist);
-        }catch(e){
-          //log errr
-         
+        }catch(e, st){
+          logger.logError(
+            summary: "Couldn't store an artist in local storage",
+            error: e,
+            stackTrace: st,
+            source: 'ArtistsHelper.getAllArtists',
+            context: {'artist': artist.name, 'artistId': artist.id},
+          );
         }
         
       }     

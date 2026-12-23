@@ -1,6 +1,7 @@
 import 'package:get_it/get_it.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:jel_music/handlers/ihandler.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
 
 class SongsListItemController{
@@ -9,6 +10,7 @@ class SongsListItemController{
   late IHandler jellyfinHandler;
   String serverType = "";
   SongsHelper songsHelper = SongsHelper();
+  LogHandler logger = LogHandler();
 
 
 
@@ -20,9 +22,13 @@ class SongsListItemController{
       jellyfinHandler = GetIt.instance<IHandler>(instanceName: serverType);
       // songs = await fetchSongs(albumId!);
 
-    } catch (error) {
-      // Handle errors if needed
-
+    } catch (error, st) {
+      await logger.logError(
+        summary: "Couldn't initialise the song list item",
+        error: error,
+        stackTrace: st,
+        source: 'SongsListItemController.onInit',
+      );
       rethrow; // Rethrow the error if necessary
     }
   }
@@ -30,28 +36,55 @@ class SongsListItemController{
   toggleFavouriteSong(String itemId, bool current)async{
     try{
       await jellyfinHandler.updateFavouriteStatus(itemId, current);
-    }catch(e){
-      //print(e);
+    }catch(e, st){
+      await logger.logError(
+        summary: "Couldn't update the favourite status for this song",
+        error: e,
+        stackTrace: st,
+        source: 'SongsListItemController.toggleFavouriteSong',
+        context: {'songId': itemId},
+      );
     }
 
   }
 
   Future<bool> addSongToPlaylist(String songId, String playlistId)async{
-   return await jellyfinHandler.addSongToPlaylist(songId, playlistId);
+    try {
+      return await jellyfinHandler.addSongToPlaylist(songId, playlistId) ?? false;
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't add the song to the playlist",
+        error: e,
+        stackTrace: st,
+        source: 'SongsListItemController.addSongToPlaylist',
+        context: {'songId': songId, 'playlistId': playlistId},
+      );
+      return false;
+    }
   }
   favouriteSong(String songId, String artist, String title, bool current)async{
-    await songsHelper.openBox();
+    try {
+      await songsHelper.openBox();
 
-    if(current){
-      //unfavourite
-      await toggleFavouriteSong(songId, false);
-      await songsHelper.likeSong(artist, title, false);
-      //updateSong(index, true);
-    }else{
-      //favourite
-      await toggleFavouriteSong(songId, true);
-      await songsHelper.likeSong(artist, title, true);
-      //updateSong(index, false);
+      if(current){
+        //unfavourite
+        await toggleFavouriteSong(songId, false);
+        await songsHelper.likeSong(artist, title, false);
+        //updateSong(index, true);
+      }else{
+        //favourite
+        await toggleFavouriteSong(songId, true);
+        await songsHelper.likeSong(artist, title, true);
+        //updateSong(index, false);
+      }
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't update the favourite status for this song",
+        error: e,
+        stackTrace: st,
+        source: 'SongsListItemController.favouriteSong',
+        context: {'songId': songId, 'artist': artist, 'title': title},
+      );
     }
   }
 

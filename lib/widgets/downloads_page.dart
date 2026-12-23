@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:jel_music/controllers/download_controller.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/localisation.dart';
 import 'package:jel_music/helpers/mappers.dart';
 import 'package:jel_music/hive/helpers/sync_helper.dart';
@@ -68,14 +69,18 @@ class _DownloadsPageState extends State<DownloadsPage> {
   }
 
   _deleteSong(String id)async{
-    controller.deleteDownloadFile(id);
+    await controller.deleteDownloadFile(id);
      setState(() {
       int indexToRemove = songsList.indexWhere((item) => item.id == id);
       if (indexToRemove != -1) {
         // Remove the item at the specified index
         songsList.removeAt(indexToRemove);
       } else {
-        // Log Error
+        LogHandler().logWarning(
+          summary: "Couldn't find the downloaded song to remove from the list",
+          source: 'DownloadsPage._deleteSong',
+          context: {'songId': id},
+        );
       }
     });
   }

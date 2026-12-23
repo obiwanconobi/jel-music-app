@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:jel_music/controllers/artist_controller.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/localisation.dart';
 import 'package:jel_music/models/artist.dart';
 import 'package:jel_music/widgets/album_page.dart';
@@ -34,8 +35,14 @@ class _SimilarArtistsState extends State<SimilarArtists> {
     try {
     final artists = await controller.returnSimilar();
     return artists; // Return albums data
-  } catch (error) {
-    // Handle error, e.g., show error message
+  } catch (error, st) {
+    await LogHandler().logError(
+      summary: "Couldn't load similar artists",
+      error: error,
+      stackTrace: st,
+      source: 'SimilarArtists._loadArtists',
+      context: {'artistId': artistIds},
+    );
     rethrow;
   }
 }

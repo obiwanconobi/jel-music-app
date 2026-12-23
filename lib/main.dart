@@ -1,6 +1,5 @@
 import 'package:adaptive_theme/adaptive_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:jel_music/controllers/PlaybackByDaysController.dart';
@@ -51,12 +50,41 @@ import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:sizer/sizer.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:quick_actions/quick_actions.dart';
+import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:ui' show PlatformDispatcher;
 
 
 
 Future<void> main() async{
+  await runZonedGuarded<Future<void>>(() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final logger = LogHandler();
+  GetIt.I.registerSingleton<LogHandler>(logger);
+
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    logger.logError(
+      summary: 'An unexpected UI error occurred',
+      error: details.exception,
+      stackTrace: details.stack,
+      source: 'FlutterError',
+      context: {
+        'library': details.library ?? '',
+        'context': details.context?.toDescription() ?? '',
+      },
+    );
+  };
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    logger.logError(
+      summary: 'An unexpected error occurred',
+      error: error,
+      stackTrace: stack,
+      source: 'PlatformDispatcher',
+    );
+    return true;
+  };
+
   await Hive.initFlutter();
   await GetStorage.init();  Hive.registerAdapter(SongsAdapter());
   Hive.registerAdapter(ArtistsAdapter());
@@ -65,18 +93,22 @@ Future<void> main() async{
 
   try {
     await requestNotificationPermissionIfNeeded();
-  } catch (e) {
+  } catch (e, st) {
     // Not fatal — on an Android Auto cold start there may be no Activity yet
     // to host the permission dialog, so we must not block app startup.
     debugPrint('Notification permission request skipped: $e');
+    logger.logWarning(
+      summary: 'Notification permission request skipped',
+      error: e,
+      stackTrace: st,
+      source: 'main.requestNotificationPermissionIfNeeded',
+    );
   }
 
 
 
   var language = GetStorage().read('language') ?? "en";
   await AppTranslations.load('assets/language/$language.json');
-
-  GetIt.I.registerSingleton<LogHandler>(LogHandler());
 
    //Repos
   GetIt.I.registerSingleton<PanaudioRepo>(PanaudioRepo());
@@ -154,9 +186,15 @@ if(Platform.isAndroid){
         localizedTitle: 'Play Most Played',
       )
     ]);
-  } catch (e) {
+  } catch (e, st) {
     // Not fatal — ignore shortcut registration failures during cold start.
     debugPrint('Quick actions registration skipped: $e');
+    logger.logWarning(
+      summary: 'Quick actions registration skipped',
+      error: e,
+      stackTrace: st,
+      source: 'main.quickActions',
+    );
   }
 
 }
@@ -178,12 +216,32 @@ if(Platform.isLinux){
   // a media notification or a headset connects while the app is not already
   // running in the foreground (e.g. a cold start from Android Auto).
   final musicController = MusicController();
-  await musicController.initAudioService();
+  try {
+    await musicController.initAudioService();
+  } catch (e, st) {
+    logger.logError(
+      summary: "Couldn't initialise the audio service",
+      error: e,
+      stackTrace: st,
+      source: 'main.initAudioService',
+    );
+  }
 
   runApp(MusicControllerProvider(
     controller: musicController,
     child: const MyApp(),
   ));
+  }, (Object error, StackTrace stack) {
+    final logger = GetIt.I.isRegistered<LogHandler>()
+        ? GetIt.I<LogHandler>()
+        : LogHandler();
+    logger.logError(
+      summary: 'An unexpected error occurred',
+      error: error,
+      stackTrace: stack,
+      source: 'Uncaught error',
+    );
+  });
 }
 
 

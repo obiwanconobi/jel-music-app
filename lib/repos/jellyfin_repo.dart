@@ -4,6 +4,7 @@ import 'package:get_storage/get_storage.dart';
 import 'package:jel_music/helpers/androidid.dart';
 import 'package:jel_music/helpers/apihelper.dart';
 import 'package:jel_music/helpers/datetime_extensions.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 
 class JellyfinRepo{
   String accessToken = "";
@@ -11,6 +12,7 @@ class JellyfinRepo{
   String userId = "";
   ApiHelper apiHelper = ApiHelper();
   AndroidId androidId = const AndroidId();
+  LogHandler logger = LogHandler();
 
 
 
@@ -164,8 +166,14 @@ class JellyfinRepo{
               if (res.statusCode == 204) {
                 return res.statusCode;
               }      
-      }catch(e){
-        //Log Error
+      }catch(e, st){
+        await logger.logError(
+          summary: "Couldn't remove the song from the playlist",
+          error: e,
+          stackTrace: st,
+          source: 'JellyfinRepo.deleteSongFromPlaylist',
+          context: {'songId': songId, 'playlistId': playlistId},
+        );
       }
         
   }
@@ -285,7 +293,18 @@ class JellyfinRepo{
       if (res.statusCode == 200) {
         return json.decode(res.body);
       }
-    } catch (e) {
+      await logger.logError(
+        summary: "Couldn't fetch songs from Jellyfin",
+        details: 'HTTP ${res.statusCode} while requesting songs',
+        source: 'JellyfinRepo.getSongsDataRaw',
+      );
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't fetch songs from Jellyfin",
+        error: e,
+        stackTrace: st,
+        source: 'JellyfinRepo.getSongsDataRaw',
+      );
     }
   }
 

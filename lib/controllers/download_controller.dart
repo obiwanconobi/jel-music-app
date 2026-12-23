@@ -6,7 +6,6 @@ import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/mappers.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
 import 'package:jel_music/hive/helpers/sync_helper.dart';
-import 'package:jel_music/models/log.dart';
 import 'package:jel_music/models/songs.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -30,14 +29,19 @@ class DownloadController{
      // songs = await fetchSongs(albumId!);
      songs = await _getSongsFromBox();
       return songs;
-    } catch (error) {
-      // Handle errors if needed
-     
+    } catch (error, st) {
+      await logger.logError(
+        summary: "Couldn't load downloaded songs",
+        error: error,
+        stackTrace: st,
+        source: 'DownloadController.onInit',
+      );
       rethrow; // Rethrow the error if necessary
     }
   }
 
   deleteDownloadFile(String id)async{
+    try {
       await syncHelper.songsHelper.openBox();
       await syncHelper.songsHelper.setDownloadedFalseForSong(id);
 
@@ -48,9 +52,19 @@ class DownloadController{
       }
 
       await syncHelper.songsHelper.closeBox();
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't delete the downloaded song",
+        error: e,
+        stackTrace: st,
+        source: 'DownloadController.deleteDownloadFile',
+        context: {'songId': id},
+      );
+    }
   }
 
   clearDownloads()async{
+    try {
       await syncHelper.songsHelper.openBox();
       await syncHelper.songsHelper.setDownloadedFalseAll();
 
@@ -61,44 +75,64 @@ class DownloadController{
       }
 
       await syncHelper.songsHelper.closeBox();
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't clear the downloaded songs",
+        error: e,
+        stackTrace: st,
+        source: 'DownloadController.clearDownloads',
+      );
+    }
 
   }
 
   syncDownloads()async{
-    var documentsDar = await getApplicationDocumentsDirectory();
+    try {
+      var documentsDar = await getApplicationDocumentsDirectory();
 
-   // final files = Directory(p.joinAll([documentsDar.path, 'panaudio/cache/'])).listSync().where((entity) => entity.path.endsWith('.flac')).toList();
+     // final files = Directory(p.joinAll([documentsDar.path, 'panaudio/cache/'])).listSync().where((entity) => entity.path.endsWith('.flac')).toList();
 
-      final files = Directory(p.joinAll([documentsDar.path, 'panaudio/cache/']))
-    .listSync()
-    .where((entity) =>
-        entity.path.endsWith('.flac') ||
-        entity.path.endsWith('.mp3') ||
-        entity.path.endsWith('.aac') ||
-        entity.path.endsWith('.wav') ||
-        entity.path.endsWith('.m4a'))
-    .toList();
-   /*   final files = documentsDar.listSync().where((entity) {
-        return entity is File && (entity.path.endsWith('.flac') || entity.path.endsWith('.mp3') || entity.path.endsWith('.aac'));
-      }).toList();
- */
-    for(var file in files){
-        if(file.path.endsWith('.flac') ||
-        file.path.endsWith('.mp3') ||
-        file.path.endsWith('.aac') ||
-        file.path.endsWith('.wav') ||
-        file.path.endsWith('.m4a')){
-          String path = file.path;
-          var first = p.joinAll([documentsDar.path, 'panaudio/cache/']);
-          var second = path.replaceAll(first, '');
-          var id = second.split('.').first;
+        final files = Directory(p.joinAll([documentsDar.path, 'panaudio/cache/']))
+      .listSync()
+      .where((entity) =>
+          entity.path.endsWith('.flac') ||
+          entity.path.endsWith('.mp3') ||
+          entity.path.endsWith('.aac') ||
+          entity.path.endsWith('.wav') ||
+          entity.path.endsWith('.m4a'))
+      .toList();
+     /*   final files = documentsDar.listSync().where((entity) {
+          return entity is File && (entity.path.endsWith('.flac') || entity.path.endsWith('.mp3') || entity.path.endsWith('.aac'));
+        }).toList();
+   */
+      for(var file in files){
+          if(file.path.endsWith('.flac') ||
+          file.path.endsWith('.mp3') ||
+          file.path.endsWith('.aac') ||
+          file.path.endsWith('.wav') ||
+          file.path.endsWith('.m4a')){
+            String path = file.path;
+            var first = p.joinAll([documentsDar.path, 'panaudio/cache/']);
+            var second = path.replaceAll(first, '');
+            var id = second.split('.').first;
+
+            songsController.setDownloaded(id);
           
-          songsController.setDownloaded(id);
-    
 
-        }
+          }
+      }
+      await logger.logInfo(
+        'Download sync complete',
+        source: 'DownloadController.syncDownloads',
+      );
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't sync the downloaded songs",
+        error: e,
+        stackTrace: st,
+        source: 'DownloadController.syncDownloads',
+      );
     }
-    logger.addToLog(LogModel(logType: "Log", logDateTime: DateTime.now(), logMessage: "Download Sync Complete"));
 
   }
 

@@ -1,8 +1,9 @@
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/handlers/lrclib_handler.dart';
-import 'package:jel_music/providers/music_controller_provider.dart';
 
 class LyricsPageController{
   LrclibHandler handler = LrclibHandler();
+  LogHandler logger = LogHandler();
   String artist = "";
   String track = "";
   Future<String> onInit() async {
@@ -11,9 +12,14 @@ class LyricsPageController{
       if(value == null) return "No Lyrics Available";
      // return new Map<value["syncedLyrics"], "Synced">;
       return value["syncedLyrics"] ?? value["plainLyrics"];
-    } catch (error) {
-      // Handle errors if needed
-
+    } catch (error, st) {
+      await logger.logError(
+        summary: "Couldn't load lyrics for the current song",
+        error: error,
+        stackTrace: st,
+        source: 'LyricsPageController.onInit',
+        context: {'artist': artist, 'track': track},
+      );
       rethrow; // Rethrow the error if necessary
     }
   }

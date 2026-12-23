@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:get_storage/get_storage.dart';
 import 'package:hive/hive.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/apihelper.dart';
 import 'package:jel_music/hive/classes/albums.dart';
 import 'package:http/http.dart' as http;
@@ -11,6 +12,7 @@ class AlbumsHelper{
   var accessToken = GetStorage().read('accessToken') ?? "";
   var baseServerUrl = GetStorage().read('serverUrl') ?? "";
    ApiHelper apiHelper = ApiHelper();
+   LogHandler logger = LogHandler();
   
 
   Future<void> closeBox()async{
@@ -118,9 +120,14 @@ class AlbumsHelper{
       var imgUrl = "$baseServerUrl/Items/$albumId/Images/Primary?fillHeight=480&fillWidth=480&quality=96";
       try{
         albumsList.add(Albums(id: album["Id"], name: album["Name"],artist: album["AlbumArtist"], year: album["ProductionYear"].toString(), picture: imgUrl, favourite: album["UserData"]["IsFavorite"], artistId: album["ArtistItems"][0]["Id"] ?? "", playCount: 0));
-      }catch(e){
-        //log error
-      
+      }catch(e, st){
+        logger.logError(
+          summary: "Couldn't parse an album returned by the server",
+          error: e,
+          stackTrace: st,
+          source: 'AlbumsHelper.fetchAlbums',
+          context: {'album': album["Name"], 'albumId': album["Id"]},
+        );
       }
       
     }

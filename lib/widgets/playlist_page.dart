@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:jel_music/controllers/playlist_controller.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/localisation.dart';
 import 'package:jel_music/helpers/mappers.dart';
 import 'package:jel_music/models/songs.dart';
@@ -61,16 +62,30 @@ class _PlaylistPageState extends State<PlaylistPage> {
 
 
   _deleteSong(String playlistSongId)async{
-    await controller.deleteSongFromPlaylist(playlistSongId, playlistIds!);
-    setState(() {
-      int indexToRemove = songsList.indexWhere((item) => item.albumId == playlistSongId);
-      if (indexToRemove != -1) {
-        // Remove the item at the specified index
-        songsList.removeAt(indexToRemove);
-      } else {
-        // Log Error
-      }
-    });
+    try {
+      await controller.deleteSongFromPlaylist(playlistSongId, playlistIds!);
+      setState(() {
+        int indexToRemove = songsList.indexWhere((item) => item.albumId == playlistSongId);
+        if (indexToRemove != -1) {
+          // Remove the item at the specified index
+          songsList.removeAt(indexToRemove);
+        } else {
+          LogHandler().logWarning(
+            summary: "Couldn't find the playlist song to remove from the list",
+            source: 'PlaylistPage._deleteSong',
+            context: {'playlistId': playlistIds, 'songId': playlistSongId},
+          );
+        }
+      });
+    } catch (e, st) {
+      await LogHandler().logError(
+        summary: "Couldn't remove the song from the playlist",
+        error: e,
+        stackTrace: st,
+        source: 'PlaylistPage._deleteSong',
+        context: {'playlistId': playlistIds, 'songId': playlistSongId},
+      );
+    }
   }
 
   

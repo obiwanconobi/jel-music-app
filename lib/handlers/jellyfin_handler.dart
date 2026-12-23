@@ -6,7 +6,6 @@ import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/conversions.dart';
 import 'package:jel_music/helpers/mappers.dart';
 import 'package:jel_music/hive/classes/artists.dart';
-import 'package:jel_music/models/log.dart';
 import 'package:jel_music/models/playlists.dart';
 import 'package:jel_music/models/songs.dart';
 import 'package:jel_music/models/album.dart';
@@ -107,8 +106,14 @@ class JellyfinHandler implements IHandler{
   startPlaybackReporting(String songId, String? userId)async{
     try{
       await jellyfinRepo.startPlaybackReporting(songId, userId!);
-    }catch(e){
-      await logger.addToLog(LogModel(logType: "Error", logMessage: "Error starting playback: $songId", logDateTime: DateTime.now()));
+    }catch(e, st){
+      await logger.logError(
+        summary: "Couldn't report playback start to Jellyfin",
+        error: e,
+        stackTrace: st,
+        source: 'JellyfinHandler.startPlaybackReporting',
+        context: {'songId': songId},
+      );
     }
 
   }

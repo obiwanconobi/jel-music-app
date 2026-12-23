@@ -9,7 +9,6 @@ import 'package:jel_music/hive/helpers/artists_hive_helper.dart';
 import 'package:jel_music/hive/helpers/isynchelper.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
 import 'package:jel_music/models/album.dart';
-import 'package:jel_music/models/log.dart';
 
 class PanaudioSyncHelper implements ISyncHelper {
 
@@ -25,6 +24,7 @@ class PanaudioSyncHelper implements ISyncHelper {
 
   @override
   runSync(bool check)async{
+   try {
    // baseUrl = await GetStorage().read('serverUrl');
     baseUrl = GetStorage().read('serverUrl') ?? "ERROR";
     int count = 0;
@@ -107,8 +107,21 @@ class PanaudioSyncHelper implements ISyncHelper {
           }
         }
       }
-    }catch(e){
-      await logger.addToLog(LogModel(logType: "Error", logMessage: "Error with PanAudio Sync", logDateTime: DateTime.now()));
+    }catch(e, st){
+      await logger.logError(
+        summary: "Couldn't sync the music library with PanAudio",
+        error: e,
+        stackTrace: st,
+        source: 'PanaudioSyncHelper.runSync',
+      );
+    }
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't sync the music library with PanAudio",
+        error: e,
+        stackTrace: st,
+        source: 'PanaudioSyncHelper.runSync',
+      );
     }
   }
 

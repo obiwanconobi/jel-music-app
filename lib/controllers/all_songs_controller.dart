@@ -1,5 +1,6 @@
 import 'package:get_it/get_it.dart';
 import 'package:jel_music/handlers/ihandler.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/mappers.dart';
 import 'package:jel_music/hive/classes/songs.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
@@ -16,6 +17,7 @@ class AllSongsController {
     SongsHelper songsHelper = SongsHelper();
     Mappers mappers = Mappers();
     late IHandler jellyfinHandler;
+    LogHandler logger = LogHandler();
 
     Future<List<ModelSongs>> onInit() async {
       baseServerUrl = GetStorage().read('serverUrl') ?? "ERROR";
@@ -27,7 +29,13 @@ class AllSongsController {
         clearSongsList();
         songs = _getSongsFromBox(favouriteVal ?? false);
         return songs;
-      } catch (error) {
+      } catch (error, st) {
+        await logger.logError(
+          summary: "Couldn't load the song library",
+          error: error,
+          stackTrace: st,
+          source: 'AllSongsController.onInit',
+        );
         rethrow; // Rethrow the error if necessary
       }
 
@@ -55,7 +63,17 @@ class AllSongsController {
   }
 
   toggleFavouriteSong(String itemId, bool current)async{
-      await jellyfinHandler.updateFavouriteStatus(itemId, current);
+      try {
+        await jellyfinHandler.updateFavouriteStatus(itemId, current);
+      } catch (e, st) {
+        await logger.logError(
+          summary: "Couldn't update the favourite status for this song",
+          error: e,
+          stackTrace: st,
+          source: 'AllSongsController.toggleFavouriteSong',
+          context: {'songId': itemId},
+        );
+      }
   }
 
   List<ModelSongs> _getSongsFromBox(bool favourite){

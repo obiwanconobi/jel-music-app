@@ -9,6 +9,7 @@ import 'package:jel_music/controllers/album_controller.dart';
 import 'package:jel_music/controllers/api_controller.dart';
 import 'package:jel_music/controllers/download_controller.dart';
 import 'package:jel_music/controllers/songs_controller.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/localisation.dart';
 import 'package:jel_music/hive/helpers/albums_hive_helper.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
@@ -82,16 +83,25 @@ class _SongsPageState extends State<SongsPage> {
   }
 
   _loadPlaylists()async{
-    playlistMenuItems.clear();
-    var playlistsRaw = await controller.returnPlaylists();
-    List<PopupMenuEntry<String>> playlistMenus = [];
-      for(var playlist in playlistsRaw){
-          playlistMenus.add(PopupMenuItem(
-          value: playlist.id,
-          child: Text(playlist.name!, style: Theme.of(context).textTheme.bodyMedium),
-        ));
-      }
-      playlistMenuItems = playlistMenus;
+    try {
+      playlistMenuItems.clear();
+      var playlistsRaw = await controller.returnPlaylists();
+      List<PopupMenuEntry<String>> playlistMenus = [];
+        for(var playlist in playlistsRaw){
+            playlistMenus.add(PopupMenuItem(
+            value: playlist.id,
+            child: Text(playlist.name!, style: Theme.of(context).textTheme.bodyMedium),
+          ));
+        }
+        playlistMenuItems = playlistMenus;
+    } catch (e, st) {
+      await LogHandler().logError(
+        summary: "Couldn't load playlists for the song menu",
+        error: e,
+        stackTrace: st,
+        source: 'SongsPage._loadPlaylists',
+      );
+    }
     
   }
 
@@ -179,8 +189,14 @@ class _SongsPageState extends State<SongsPage> {
           await _downloadFile(song);
         }
 
-      }catch(e){
-
+      }catch(e, st){
+        await LogHandler().logError(
+          summary: "Couldn't download a song from this album",
+          error: e,
+          stackTrace: st,
+          source: 'SongsPage._downloadAll',
+          context: {'songId': song.id, 'title': song.title, 'artist': song.artist},
+        );
       }
     }
   }

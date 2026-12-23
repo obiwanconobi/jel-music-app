@@ -1,22 +1,28 @@
 import 'package:get_it/get_it.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:jel_music/handlers/ihandler.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/mappers.dart';
-import 'package:jel_music/models/playback_days.dart';
 import 'package:jel_music/models/playback_songs_monthly.dart';
 
 class PlaybackSongsMonthlyController{
 
   Mappers mapper = Mappers();
+  LogHandler logger = LogHandler();
   var serverType = GetStorage().read('ServerType') ?? "Jellyfin";
   late IHandler handler;
   Future<List<PlaybackSongsMonthlyModel>> onInit() async {
     handler = GetIt.instance<IHandler>(instanceName: serverType);
     try {
       return  await fetchData(DateTime.now().add(const Duration(days: -6)), DateTime.now());
-    } catch (error) {
-      // Handle errors if needed
-
+    } catch (error, st) {
+      await logger.logError(
+        summary: "Couldn't load monthly playback history",
+        error: error,
+        stackTrace: st,
+        source: 'PlaybackSongsMonthlyController.onInit',
+        context: {'serverType': serverType},
+      );
       rethrow; // Rethrow the error if necessary
     }
   }

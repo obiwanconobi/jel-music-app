@@ -40,11 +40,29 @@ class Conversions{
   }
 
   Log returnLogFromLogModel(LogModel log){
-    return Log(id: log.id!, logType: log.logType!, logMessage: log.logMessage!, logDateTime: log.logDateTime!);
+    return Log(
+      id: log.id!,
+      logType: log.logType!,
+      logMessage: log.logMessage!,
+      logDateTime: log.logDateTime!,
+      logDetails: log.logDetails,
+      logStackTrace: log.logStackTrace,
+      logSource: log.logSource,
+      logContext: log.logContext,
+    );
   }
 
   LogModel returnLogModelFromLog(Log log){
-   return LogModel(id: log.id, logType: log.logType, logMessage: log.logMessage, logDateTime: log.logDateTime);
+   return LogModel(
+     id: log.id,
+     logType: log.logType,
+     logMessage: log.logMessage,
+     logDateTime: log.logDateTime,
+     logDetails: log.logDetails,
+     logStackTrace: log.logStackTrace,
+     logSource: log.logSource,
+     logContext: log.logContext,
+   );
   }
 
   codecCleanup(String codec){

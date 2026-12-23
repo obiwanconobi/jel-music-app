@@ -1,4 +1,5 @@
 import 'package:get_storage/get_storage.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/conversions.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
 import 'package:jel_music/models/album.dart';
@@ -9,6 +10,7 @@ class PanaudioMappers{
   String baseServerUrl = GetStorage().read('serverUrl') ?? "ERROR";
   String serverType = GetStorage().read('ServerType') ?? "Jellyfin";
   SongsHelper songsHelper = SongsHelper();
+  LogHandler logger = LogHandler();
 
   PanaudioMappers(){
     songsHelper.openBox();
@@ -29,8 +31,18 @@ class PanaudioMappers{
 
       try{
         songsList.add(dbSong);
-      }catch(e){
-        //log error
+      }catch(e, st){
+        logger.logError(
+          summary: "Couldn't load a PanAudio playlist song from local storage",
+          error: e,
+          stackTrace: st,
+          source: 'PanaudioMappers.mapSongFromRaw',
+          context: {
+            'artist': song["artist"],
+            'title': song["title"],
+            'songId': song["id"],
+          },
+        );
       }
     }
 

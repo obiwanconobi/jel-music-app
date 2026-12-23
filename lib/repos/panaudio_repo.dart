@@ -4,10 +4,8 @@ import 'dart:io';
 import 'package:get_it/get_it.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:http/http.dart' as http;
-import 'package:intl/intl.dart';
 import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/datetime_extensions.dart';
-import 'package:jel_music/models/log.dart';
 
 class PanaudioRepo{
 
@@ -21,8 +19,20 @@ class PanaudioRepo{
       if (res.statusCode == 200) {
         return json.decode(res.body);
       }
-    } catch (e) {
-
+      await logger.logError(
+        summary: "Couldn't create the playlist on PanAudio",
+        details: 'HTTP ${res.statusCode}',
+        source: 'PanaudioRepo.createPlaylist',
+        context: {'playlistName': playlistName},
+      );
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't create the playlist on PanAudio",
+        error: e,
+        stackTrace: st,
+        source: 'PanaudioRepo.createPlaylist',
+        context: {'playlistName': playlistName},
+      );
     }
   }
 
@@ -37,8 +47,20 @@ class PanaudioRepo{
       if (res.statusCode == 200) {
         return json.decode(res.body);
       }
-    } catch (e) {
-
+      await logger.logError(
+        summary: "Couldn't load the playback history for the day",
+        details: 'HTTP ${res.statusCode}',
+        source: 'PanaudioRepo.getPlaybackForDay',
+        context: {'day': date},
+      );
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't load the playback history for the day",
+        error: e,
+        stackTrace: st,
+        source: 'PanaudioRepo.getPlaybackForDay',
+        context: {'day': day.toIso8601String()},
+      );
     }
   }
 
@@ -50,8 +72,18 @@ class PanaudioRepo{
       if (res.statusCode == 200) {
         return json.decode(res.body);
       }
-    } catch (e) {
-
+      await logger.logError(
+        summary: "Couldn't start a library scan on PanAudio",
+        details: 'HTTP ${res.statusCode}',
+        source: 'PanaudioRepo.scan',
+      );
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't start a library scan on PanAudio",
+        error: e,
+        stackTrace: st,
+        source: 'PanaudioRepo.scan',
+      );
     }
   }
 
@@ -125,7 +157,18 @@ class PanaudioRepo{
       if (res.statusCode == 200) {
         return json.decode(res.body);
       }
-    } catch (e) {
+      await logger.logError(
+        summary: "Couldn't load favourite albums from PanAudio",
+        details: 'HTTP ${res.statusCode}',
+        source: 'PanaudioRepo.getFavouriteAlbums',
+      );
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't load favourite albums from PanAudio",
+        error: e,
+        stackTrace: st,
+        source: 'PanaudioRepo.getFavouriteAlbums',
+      );
     }
   }
   getFavouriteArtists()async{
@@ -136,7 +179,18 @@ class PanaudioRepo{
       if (res.statusCode == 200) {
         return json.decode(res.body);
       }
-    } catch (e) {
+      await logger.logError(
+        summary: "Couldn't load favourite artists from PanAudio",
+        details: 'HTTP ${res.statusCode}',
+        source: 'PanaudioRepo.getFavouriteArtists',
+      );
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't load favourite artists from PanAudio",
+        error: e,
+        stackTrace: st,
+        source: 'PanaudioRepo.getFavouriteArtists',
+      );
     }
   }
 
@@ -193,17 +247,25 @@ class PanaudioRepo{
         'POST',
         Uri.parse(url)
     );
-    request.files.add(await http.MultipartFile.fromPath('file', image.path));
-  //  request.fields['albumId'] = albumId;
     try {
+      request.files.add(await http.MultipartFile.fromPath('file', image.path));
       var response = await request.send();
-      if (response.statusCode == 200) {
-
-      } else {
-
+      if (response.statusCode != 200) {
+        await logger.logError(
+          summary: "Couldn't upload the album artwork",
+          details: 'HTTP ${response.statusCode}',
+          source: 'PanaudioRepo.uploadArt',
+          context: {'albumId': albumId},
+        );
       }
-    } catch (e) {
-
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't upload the album artwork",
+        error: e,
+        stackTrace: st,
+        source: 'PanaudioRepo.uploadArt',
+        context: {'albumId': albumId},
+      );
     }
   }
 
@@ -294,12 +356,31 @@ class PanaudioRepo{
 
   startPlaybackReporting(String songId)async{
     String url = "$baseServerUrl/api/playback/start?songId=$songId";
-    http.Response res = await http.put(Uri.parse(url));
-    if (res.statusCode == 200) {
-      await logger.addToLog(LogModel(logType: "Log", logMessage: "Logged playback for song: $songId. Url: $url", logDateTime: DateTime.now()));
-     // return json.decode(res.body);
-    }else{
-      await logger.addToLog(LogModel(logType: "Error", logMessage: "Error logging playback for song: $songId. Network Issue", logDateTime: DateTime.now()));
+    try {
+      http.Response res = await http.put(Uri.parse(url));
+      if (res.statusCode == 200) {
+        await logger.logInfo(
+          'Playback logged on PanAudio for song $songId',
+          source: 'PanaudioRepo.startPlaybackReporting',
+          context: {'songId': songId},
+        );
+       // return json.decode(res.body);
+      }else{
+        await logger.logError(
+          summary: "Couldn't report playback to PanAudio",
+          details: 'HTTP ${res.statusCode}',
+          source: 'PanaudioRepo.startPlaybackReporting',
+          context: {'songId': songId},
+        );
+      }
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't report playback to PanAudio",
+        error: e,
+        stackTrace: st,
+        source: 'PanaudioRepo.startPlaybackReporting',
+        context: {'songId': songId},
+      );
     }
   }
 }

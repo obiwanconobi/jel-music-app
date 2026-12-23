@@ -5,7 +5,6 @@ import 'package:jel_music/hive/helpers/albums_hive_helper.dart';
 import 'package:jel_music/hive/helpers/artists_hive_helper.dart';
 import 'package:jel_music/hive/helpers/isynchelper.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
-import 'package:jel_music/models/log.dart';
 
 class SubsonicSyncHelper implements ISyncHelper{
 
@@ -17,23 +16,38 @@ class SubsonicSyncHelper implements ISyncHelper{
 
   @override
   runSync(bool check)async{
-    await songsHelper.openBox();
-    await albumsHelper.openBox();
-    await artistsHelper.openBox();
+    try {
+      await songsHelper.openBox();
+      await albumsHelper.openBox();
+      await artistsHelper.openBox();
 
-    var artists = await subsonicHandler.getArtists();
-    for(var artist in artists){
-      try{
-        var artistExists =  artistsHelper.returnArtist(artist.name);
-        if(artistExists == null){
-          await artistsHelper.addArtistToBox(artist);
+      var artists = await subsonicHandler.getArtists();
+      for(var artist in artists){
+        try{
+          var artistExists =  artistsHelper.returnArtist(artist.name);
+          if(artistExists == null){
+            await artistsHelper.addArtistToBox(artist);
+          }
+
+        }catch(e, st){
+          await logger.logError(
+            summary: "Couldn't save an artist during Subsonic sync",
+            error: e,
+            stackTrace: st,
+            source: 'SubsonicSyncHelper.runSync',
+            context: {'artist': artist.name, 'artistId': artist.id},
+          );
         }
 
-      }catch(e){
-        await logger.addToLog(LogModel(logType: "Error", logMessage: "Error adding artist: ${artist.name}", logDateTime: DateTime.now()));
+        await syncAlbumsForArtist(artist.id);
       }
-
-      await syncAlbumsForArtist(artist.id);
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't sync the music library with Subsonic",
+        error: e,
+        stackTrace: st,
+        source: 'SubsonicSyncHelper.runSync',
+      );
     }
   }
 
@@ -46,8 +60,14 @@ class SubsonicSyncHelper implements ISyncHelper{
           await albumsHelper.addAlbumToBox(album);
         }
 
-      }catch(e){
-        await logger.addToLog(LogModel(logType: "Error", logMessage: "Error adding album: ${album.name}", logDateTime: DateTime.now()));
+      }catch(e, st){
+        await logger.logError(
+          summary: "Couldn't save an album during Subsonic sync",
+          error: e,
+          stackTrace: st,
+          source: 'SubsonicSyncHelper.syncAlbumsForArtist',
+          context: {'album': album.name, 'albumId': album.id},
+        );
       }
 
       await syncSongsForAlbum(album.id);
@@ -66,8 +86,14 @@ class SubsonicSyncHelper implements ISyncHelper{
           await songsHelper.updateSong(songExists);
         }
 
-      }catch(e){
-        await logger.addToLog(LogModel(logType: "Error", logMessage: "Error adding song: ${song.name}", logDateTime: DateTime.now()));
+      }catch(e, st){
+        await logger.logError(
+          summary: "Couldn't save a song during Subsonic sync",
+          error: e,
+          stackTrace: st,
+          source: 'SubsonicSyncHelper.syncSongsForAlbum',
+          context: {'song': song.name, 'songId': song.id},
+        );
 
       }
 

@@ -6,7 +6,6 @@ import 'package:jel_music/helpers/androidid.dart';
 import 'package:jel_music/helpers/conversions.dart';
 import 'package:jel_music/hive/classes/songs.dart';
 import 'package:http/http.dart' as http;
-import 'package:jel_music/models/log.dart';
 
 class SongsHelper{
 
@@ -122,8 +121,14 @@ class SongsHelper{
   updateSong(Songs song)async{
     try{
       await songsBox.put(song.key, song);
-    }catch(e){
-      await logger.addToLog(LogModel(logType: "Error", logMessage: "Error updating song: ${song.name}", logDateTime: DateTime.now()));
+    }catch(e, st){
+      await logger.logError(
+        summary: "Couldn't update a song in local storage",
+        error: e,
+        stackTrace: st,
+        source: 'SongsHelper.updateSong',
+        context: {'song': song.name, 'songId': song.id},
+      );
     }
 
   }
@@ -188,7 +193,11 @@ class SongsHelper{
 
       var songName = song["Name"];
       if(songName.contains("�")){
-        await logger.addToLog(LogModel(logType: "Error", logMessage: "Error adding song: $songName", logDateTime: DateTime.now()));
+        await logger.logError(
+          summary: "Couldn't add a song because its title contains invalid characters",
+          source: 'SongsHelper.addSongsToBox',
+          context: {'song': songName, 'songId': song["Id"]},
+        );
         continue;
       }
 
@@ -201,10 +210,14 @@ class SongsHelper{
             codec: codec, bitrate: "$bitrate kpbs", bitdepth: "$bitdepth bit",
             samplerate: "$samplerate kHz", playCount: song["UserData"]["PlayCount"] ?? 0));
 
-        }catch(e){
-         //log error
-
-
+        }catch(e, st){
+          await logger.logError(
+            summary: "Couldn't parse a song returned by the server",
+            error: e,
+            stackTrace: st,
+            source: 'SongsHelper.addSongsToBox',
+            context: {'song': songName, 'songId': song["Id"]},
+          );
         }
      }
      for(var song in songsList){
@@ -219,9 +232,14 @@ class SongsHelper{
         }
 
 
-      }catch(e){
-        //log error
-
+      }catch(e, st){
+        await logger.logError(
+          summary: "Couldn't store a song in local storage",
+          error: e,
+          stackTrace: st,
+          source: 'SongsHelper.addSongsToBox',
+          context: {'song': song.name, 'songId': song.id},
+        );
       }
        
      }

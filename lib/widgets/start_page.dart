@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:jel_music/controllers/download_controller.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/handlers/quick_actions_handler.dart';
 import 'package:jel_music/helpers/conversions.dart';
 import 'package:jel_music/helpers/localisation.dart';
@@ -66,8 +67,17 @@ class _StartPageState extends State<StartPage> {
 
 
   syncAsync()async{
-    await syncHelper.runSync(false);
-    await downloadsController.syncDownloads();
+    try {
+      await syncHelper.runSync(false);
+      await downloadsController.syncDownloads();
+    } catch (e, st) {
+      await LogHandler().logError(
+        summary: "Couldn't sync the music library on startup",
+        error: e,
+        stackTrace: st,
+        source: 'StartPage.syncAsync',
+      );
+    }
   }
 
   final _key = GlobalKey<ExpandableFabState>();

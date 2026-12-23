@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:jel_music/controllers/songs_list_item_controller.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/localisation.dart';
 import 'package:jel_music/models/songs.dart';
 import 'package:jel_music/models/stream.dart';
@@ -44,16 +45,25 @@ class _SongsListItemState extends State<SongsListItem> {
   List<PopupMenuEntry<String>> playlistMenuItems = [];
 
   _loadPlaylists()async{
-    playlistMenuItems.clear();
-    var playlistsRaw = await controller.returnPlaylists();
-    List<PopupMenuEntry<String>> playlistMenus = [];
-    for(var playlist in playlistsRaw){
-      playlistMenus.add(PopupMenuItem(
-        value: playlist.id,
-        child: Text(playlist.name!, style: Theme.of(context).textTheme.bodyMedium),
-      ));
+    try {
+      playlistMenuItems.clear();
+      var playlistsRaw = await controller.returnPlaylists();
+      List<PopupMenuEntry<String>> playlistMenus = [];
+      for(var playlist in playlistsRaw){
+        playlistMenus.add(PopupMenuItem(
+          value: playlist.id,
+          child: Text(playlist.name!, style: Theme.of(context).textTheme.bodyMedium),
+        ));
+      }
+      playlistMenuItems = playlistMenus;
+    } catch (e, st) {
+      await LogHandler().logError(
+        summary: "Couldn't load playlists for the song menu",
+        error: e,
+        stackTrace: st,
+        source: 'SongsListItem._loadPlaylists',
+      );
     }
-    playlistMenuItems = playlistMenus;
 
   }
 

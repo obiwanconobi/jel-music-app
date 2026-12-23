@@ -1,3 +1,4 @@
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/hive/classes/albums.dart';
 import 'package:jel_music/hive/helpers/albums_hive_helper.dart';
 import 'package:jel_music/models/album.dart';
@@ -11,6 +12,7 @@ class AllAlbumsController {
     final int currentArtistIndex = 0;
     String baseServerUrl = "";
     AlbumsHelper albumHelper = AlbumsHelper();
+    LogHandler logger = LogHandler();
 
 
      Future<List<Album>> onInit() async {
@@ -19,7 +21,13 @@ class AllAlbumsController {
       await albumHelper.openBox();
       albums = _getAlbumsFromBox(favouriteVal ?? false);
       return albums;
-    } catch (error) {
+    } catch (error, st) {
+      await logger.logError(
+        summary: "Couldn't load the album library",
+        error: error,
+        stackTrace: st,
+        source: 'AllAlbumsController.onInit',
+      );
       rethrow; // Rethrow the error if necessary
     }
   }

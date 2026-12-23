@@ -3,6 +3,7 @@ import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 import 'package:jel_music/controllers/api_controller.dart';
 import 'package:jel_music/handlers/ihandler.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/apihelper.dart';
 import 'package:jel_music/hive/classes/albums.dart';
 import 'package:jel_music/hive/helpers/albums_hive_helper.dart';
@@ -26,6 +27,7 @@ class AlbumController {
     ArtistsHelper artistsHelper = ArtistsHelper();
     SongsHelper songsHelper = SongsHelper();
     late IHandler jellyfinHandler;
+    LogHandler logger = LogHandler();
 
      Future<List<Album>> onInit() async {
        String serverType = GetStorage().read('ServerType') ?? "Jellyfin";
@@ -35,7 +37,14 @@ class AlbumController {
       await albumHelper.openBox();
       albums =  _getAlbumsFromBox(artistId!);
       return albums;
-    } catch (error) {
+    } catch (error, st) {
+      await logger.logError(
+        summary: "Couldn't load albums for this artist",
+        error: error,
+        stackTrace: st,
+        source: 'AlbumController.onInit',
+        context: {'artistId': artistId},
+      );
       rethrow; // Rethrow the error if necessary
     }
   }
@@ -95,14 +104,24 @@ class AlbumController {
   }
 
   toggleArtistFavourite(String itemId, bool current)async{
-    var serverType = GetStorage().read('ServerType') ?? "Jellyfin";
-    if(serverType == "Jellyfin"){
-      jellyfinHandler.updateFavouriteStatus(itemId, !current);
-    }else if(serverType == "PanAudio" || serverType == "Subsonic"){
-      jellyfinHandler.updateFavouriteArtist(itemId, !current);
+    try {
+      var serverType = GetStorage().read('ServerType') ?? "Jellyfin";
+      if(serverType == "Jellyfin"){
+        jellyfinHandler.updateFavouriteStatus(itemId, !current);
+      }else if(serverType == "PanAudio" || serverType == "Subsonic"){
+        jellyfinHandler.updateFavouriteArtist(itemId, !current);
+      }
+      artistsHelper.openBox();
+      artistsHelper.updateFavouriteStatus(itemId);
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't update the favourite status for this artist",
+        error: e,
+        stackTrace: st,
+        source: 'AlbumController.toggleArtistFavourite',
+        context: {'artistId': itemId},
+      );
     }
-    artistsHelper.openBox();
-    artistsHelper.updateFavouriteStatus(itemId);
   }
 
   Future<List<Album>> returnSimilar()async{
@@ -156,7 +175,14 @@ class AlbumController {
       //  _isLoading = false;
        // setState(() {});
       }
-    } catch (e) {
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't fetch albums from the server",
+        error: e,
+        stackTrace: st,
+        source: 'AlbumController._getAlbumData',
+        context: {'artistId': artistIdVal},
+      );
       rethrow;
     }
    }

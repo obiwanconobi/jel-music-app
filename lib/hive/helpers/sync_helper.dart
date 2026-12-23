@@ -12,8 +12,6 @@ import 'package:jel_music/hive/helpers/isynchelper.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
 import 'package:jel_music/models/fav_albums.dart';
 
-import '../../models/log.dart';
-
 class SyncHelper implements ISyncHelper {
   SongsHelper songsHelper = SongsHelper();
   AlbumsHelper albumsHelper = AlbumsHelper();
@@ -25,6 +23,7 @@ class SyncHelper implements ISyncHelper {
   @override
   runSync(bool check)async{
     String serverType = GetStorage().read('ServerType') ?? "Jellyfin";
+    try {
     String baseServerUrl = GetStorage().read('serverUrl') ?? "ERROR";
     jellyfinHandler = GetIt.instance<IHandler>(instanceName: serverType);
 
@@ -40,8 +39,14 @@ class SyncHelper implements ISyncHelper {
       try{
         await songsHelper.openBox();
         await songsHelper.addSongsToBox(songs);
-      }catch(e){
-        logger.addToLog(LogModel(logType: "Error", logMessage: "Error Adding Songs: ${e.toString()}", logDateTime: DateTime.now()));
+      }catch(e, st){
+        await logger.logError(
+          summary: "Couldn't save songs during library sync",
+          error: e,
+          stackTrace: st,
+          source: 'SyncHelper.runSync',
+          context: {'serverType': serverType},
+        );
       }
 
       await albumsHelper.openBox();
@@ -65,8 +70,14 @@ class SyncHelper implements ISyncHelper {
           try{
             await artistsHelper.addArtistToBox(Artists(id: song.artistId, name: song.artist, picture: "$baseServerUrl/Items/${song.artistId}/Images/Primary?fillHeight=480&fillWidth=480&quality=96", favourite: artistFavourite, overview: overview, playCount: song.playCount));
 
-          }catch(e){
-            logger.addToLog(LogModel(logType: "Error", logMessage: "Error Adding ${song.artist} to box: ${e.toString()}", logDateTime: DateTime.now()));
+          }catch(e, st){
+            await logger.logError(
+              summary: "Couldn't save an artist during library sync",
+              error: e,
+              stackTrace: st,
+              source: 'SyncHelper.runSync',
+              context: {'artist': song.artist, 'artistId': song.artistId},
+            );
           }
 
         }else{
@@ -102,8 +113,14 @@ class SyncHelper implements ISyncHelper {
             //here
             await albumsHelper.addAlbumToBox(Albums(id: song.albumId, name: song.album, picture: imgUrl, favourite: favourite, artist: song.artist, artistId: song.artistId, year: song.year.toString(), playCount: song.playCount));
 
-          }catch(e){
-            logger.addToLog(LogModel(logType: "Error", logMessage: "Error Adding Album ${song.album} to box: ${e.toString()}", logDateTime: DateTime.now()));
+          }catch(e, st){
+            await logger.logError(
+              summary: "Couldn't save an album during library sync",
+              error: e,
+              stackTrace: st,
+              source: 'SyncHelper.runSync',
+              context: {'album': song.album, 'artist': song.artist},
+            );
           }
 
         }else{
@@ -113,9 +130,22 @@ class SyncHelper implements ISyncHelper {
 
       }
 
-      logger.addToLog(LogModel(logType: "Log", logMessage: "Sync Complete", logDateTime: DateTime.now()));
+      await logger.logInfo(
+        'Library sync complete',
+        source: 'SyncHelper.runSync',
+        context: {'serverType': serverType},
+      );
       await GetStorage().write('lastSync', DateTime.now().toString());
 
+    }
+    } catch (e, st) {
+      await logger.logError(
+        summary: "Couldn't sync the music library",
+        error: e,
+        stackTrace: st,
+        source: 'SyncHelper.runSync',
+        context: {'serverType': serverType},
+      );
     }
 
   }
@@ -144,9 +174,13 @@ class SyncHelper implements ISyncHelper {
 
       try{
         favAlbums.add(FavAlbums(title: album["Name"], artist: album["AlbumArtist"]));
-      }catch(e){
-        //log error
-        logger.addToLog(LogModel(logType: "Error", logDateTime: DateTime.now(), logMessage: "Failed to get favourite albums: $e"));
+      }catch(e, st){
+        await logger.logError(
+          summary: "Couldn't read a favourite album during library sync",
+          error: e,
+          stackTrace: st,
+          source: 'SyncHelper.getFavouriteAlbums',
+        );
 
       }
     }
@@ -158,8 +192,13 @@ class SyncHelper implements ISyncHelper {
     dynamic artistRaw;
     try{
       artistRaw = await artistsHelper.getArtistDataFavourite();
-    }catch(e){
-      logger.addToLog(LogModel(logType: "Error", logDateTime: DateTime.now(), logMessage: "Failed to get favourite artists: $e"));
+    }catch(e, st){
+      await logger.logError(
+        summary: "Couldn't load favourite artists during library sync",
+        error: e,
+        stackTrace: st,
+        source: 'SyncHelper.getFavouriteArtists',
+      );
     }
 
     try{
@@ -167,8 +206,13 @@ class SyncHelper implements ISyncHelper {
         favArtists.add(artist["Name"]);
       }
       return favArtists;
-    }catch(e){
-      logger.addToLog(LogModel(logType: "Error", logDateTime: DateTime.now(), logMessage: "Failed to get favourite artists: $e"));
+    }catch(e, st){
+      await logger.logError(
+        summary: "Couldn't read the favourite artists response",
+        error: e,
+        stackTrace: st,
+        source: 'SyncHelper.getFavouriteArtists',
+      );
     }
     return [];
   }

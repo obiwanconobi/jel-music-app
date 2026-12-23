@@ -10,7 +10,6 @@ import 'package:jel_music/hive/classes/songs.dart';
 import 'package:jel_music/hive/helpers/albums_hive_helper.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
 import 'package:jel_music/models/album.dart';
-import 'package:jel_music/models/log.dart';
 import 'package:jel_music/models/playlists.dart';
 import 'package:jel_music/models/songs.dart';
 import 'package:jel_music/repos/subsonic_repo.dart';
@@ -53,9 +52,14 @@ class SubsonicHandler implements IHandler{
       var title = songs["title"];
         try{
           songsList.add(Songs(name: songs["title"], id: songs["id"], artist: songs["artist"], artistId: songs["artistId"] ?? "N/A", albumId: id, album: songs["album"], index: songs["track"] ?? 0, year: songs["year"] ?? 1900, length: conversions.returnSecondsToTimestampString(songs["duration"]), favourite: songs["starred"] != null, discIndex: songs["discNumber"] ?? 0, codec: songs["suffix"], playCount: songs["playCount"] ?? 0));
-        }catch(e){
-          await logger.openBox();
-          await logger.addToLog(LogModel(logType: "Error", logMessage: "Error adding song: $title: $e", logDateTime: DateTime.now()));
+        }catch(e, st){
+          await logger.logError(
+            summary: "Couldn't read a song from the Subsonic album response",
+            error: e,
+            stackTrace: st,
+            source: 'SubsonicHandler.getSongsForAlbum',
+            context: {'albumId': id, 'title': title.toString(), 'songId': songs["id"]?.toString()},
+          );
         }
       }
     return songsList;

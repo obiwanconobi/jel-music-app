@@ -17,14 +17,12 @@ import 'package:jel_music/helpers/mappers.dart';
 import 'package:jel_music/hive/helpers/albums_hive_helper.dart';
 import 'package:jel_music/hive/helpers/artists_hive_helper.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
-import 'package:jel_music/models/log.dart';
 import 'package:jel_music/models/stream.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:path/path.dart' as p;
-import 'package:cached_network_image/cached_network_image.dart';
 
 
 
@@ -43,6 +41,33 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
   final StreamController<Duration> _bufferController = BehaviorSubject();
   var logger = GetIt.instance<LogHandler>();
   Mappers mapper = Mappers();
+
+  Map<String, dynamic> _playbackContext({Map<String, dynamic>? extra}) {
+    return {
+      'serverType': serverType,
+      'queueIndex': _advancedPlayer.currentIndex,
+      'queueLength': playlist.length,
+      'currentSongId': currentSource?.tag.id ?? tempId,
+      'currentTitle': currentSource?.tag.title ?? tempAlbum,
+      ...?extra,
+    };
+  }
+
+  void _logPlaybackError(
+    String summary,
+    Object error,
+    StackTrace stackTrace, {
+    String? source,
+    Map<String, dynamic>? context,
+  }) {
+    logger.logError(
+      summary: summary,
+      error: error,
+      stackTrace: stackTrace,
+      source: source,
+      context: _playbackContext(extra: context),
+    );
+  }
 
   // StreamController<Duration> _bufferedDurationController = BehaviorSubject();
   SongsHelper songsHelper = SongsHelper();
@@ -131,80 +156,136 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
   @override
   Future<void> playFromMediaId(String mediaId, [Map<String, dynamic>? extras]) async {
     // This method is likely to be called by Android Auto
-    final mediaItem = await getMediaItem(mediaId);
+    try {
+      final mediaItem = await getMediaItem(mediaId);
 
-    if(mediaItem == null){
-      var idAlbumArtist = mediaId.split('|');
-      if(idAlbumArtist[0] == "artist"){
-        logger.addToLog(LogModel(logType: "Error",logMessage: "Playing from null case. artist: ${idAlbumArtist[1]}", logDateTime: DateTime.now()));
-        await playAllSongsFromArtist(idAlbumArtist[1]);
-      }else {
-        //play album
-        logger.addToLog(LogModel(logType: "Log",logMessage: "Playing album", logDateTime: DateTime.now()));
-        await playSongsInAlbum(idAlbumArtist[1], idAlbumArtist[2]);
-      }
-    }else if(mediaItem.id == "liked_songs"){
-      logger.addToLog(LogModel(logType: "Log",logMessage: "Trying to play liked songs from Android Auto", logDateTime: DateTime.now()));
-      await _autoPlay();
-    }else if(mediaItem.id == "most_played") {
-      await mostPlayed();
-    }else if (mediaItem.id == "playlist") {
-      //play playlist
-      logger.addToLog(LogModel(logType: "Log",logMessage: "Trying to play Playlist. Playlist Id To be played: ${mediaItem.title}", logDateTime: DateTime.now()));
-      //get playlist songs
-      await playSongsInPlaylist(mediaItem.title);
-      //play songs
-    }else{
-      var idAlbumArtist = mediaId.split('|');
-      if(idAlbumArtist[0] == "artist"){
-        logger.addToLog(LogModel(logType: "Log",logMessage: "Playing from else case. artist: ${mediaItem.artist}", logDateTime: DateTime.now()));
-        await playAllSongsFromArtist(idAlbumArtist[1]);
-      }else {
-        //play album
-        logger.addToLog(LogModel(logType: "Log",logMessage: "Playing album", logDateTime: DateTime.now()));
-        await playSongsInAlbum(mediaItem.artist!, mediaItem.title);
-      }
+      if(mediaItem == null){
+        var idAlbumArtist = mediaId.split('|');
+        if(idAlbumArtist[0] == "artist"){
+          logger.logInfo(
+            'Playing artist from Android Auto (fallback)',
+            source: 'MusicController.playFromMediaId',
+            context: {'mediaId': mediaId, 'artist': idAlbumArtist.length > 1 ? idAlbumArtist[1] : ''},
+          );
+          await playAllSongsFromArtist(idAlbumArtist[1]);
+        }else {
+          //play album
+          logger.logInfo(
+            'Playing album from Android Auto',
+            source: 'MusicController.playFromMediaId',
+            context: {'mediaId': mediaId},
+          );
+          await playSongsInAlbum(idAlbumArtist[1], idAlbumArtist[2]);
+        }
+      }else if(mediaItem.id == "liked_songs"){
+        logger.logInfo(
+          'Trying to play liked songs from Android Auto',
+          source: 'MusicController.playFromMediaId',
+        );
+        await _autoPlay();
+      }else if(mediaItem.id == "most_played") {
+        await mostPlayed();
+      }else if (mediaItem.id == "playlist") {
+        //play playlist
+        logger.logInfo(
+          'Trying to play playlist from Android Auto: ${mediaItem.title}',
+          source: 'MusicController.playFromMediaId',
+          context: {'playlistId': mediaItem.title},
+        );
+        //get playlist songs
+        await playSongsInPlaylist(mediaItem.title);
+        //play songs
+      }else{
+        var idAlbumArtist = mediaId.split('|');
+        if(idAlbumArtist[0] == "artist"){
+          logger.logInfo(
+            'Playing artist from Android Auto: ${mediaItem.artist}',
+            source: 'MusicController.playFromMediaId',
+            context: {'mediaId': mediaId},
+          );
+          await playAllSongsFromArtist(idAlbumArtist[1]);
+        }else {
+          //play album
+          logger.logInfo(
+            'Playing album from Android Auto',
+            source: 'MusicController.playFromMediaId',
+            context: {'mediaId': mediaId},
+          );
+          await playSongsInAlbum(mediaItem.artist!, mediaItem.title);
+        }
 
+      }
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't start playback from Android Auto",
+        e,
+        st,
+        source: 'MusicController.playFromMediaId',
+        context: {'mediaId': mediaId},
+      );
     }
   }
 
   @override
   Future<MediaItem?> getMediaItem(String mediaId) async {
     // Implement this method to return the MediaItem for a given ID
-    switch (mediaId) {
-      case 'songs':
-        return const MediaItem(
-          id: 'songs',
-          title: 'Songs',
-          playable: false,
-        );
-      case 'liked_songs':
-        return const MediaItem(
-          id: 'liked_songs',
-          title: 'Liked Songs',
-          playable: true,
-        );
-      case 'most_played':
-        return const MediaItem(
-          id: 'most_played',
-          title: 'Most Played',
-          playable: true,
-        );
-      default:
-        var idAlbumArtist = mediaId.split('|');
-        logger.addToLog(LogModel(logType: "Log",logMessage: "Getting MediaItem: $mediaId", logDateTime: DateTime.now()));
-        if(idAlbumArtist[0] == "artist"){
-          logger.addToLog(LogModel(logType: "Log",logMessage: "Artist Media Item: ${idAlbumArtist[1]}", logDateTime: DateTime.now()));
-          return artistMediaItemList.where((element) => element.id == mediaId).singleOrNull;
-        }else if(idAlbumArtist[0] == "album"){
-          logger.addToLog(LogModel(logType: "Log",logMessage: "Album Media Item: ${idAlbumArtist[1]} - ${idAlbumArtist[2]}", logDateTime: DateTime.now()));
-          return albumsMediaItemList.where((element) => element.id == mediaId).singleOrNull;
-        }else if(idAlbumArtist[0] == "playlist"){
-          //get playlist Id
-          logger.addToLog(LogModel(logType: "Log",logMessage: "Trying to get Playlist. Playlist Id To be got: ${idAlbumArtist[1]}", logDateTime: DateTime.now()));
-          return MediaItem(id: 'playlist', title: idAlbumArtist[1]);
-        }
-        return null;
+    try {
+      switch (mediaId) {
+        case 'songs':
+          return const MediaItem(
+            id: 'songs',
+            title: 'Songs',
+            playable: false,
+          );
+        case 'liked_songs':
+          return const MediaItem(
+            id: 'liked_songs',
+            title: 'Liked Songs',
+            playable: true,
+          );
+        case 'most_played':
+          return const MediaItem(
+            id: 'most_played',
+            title: 'Most Played',
+            playable: true,
+          );
+        default:
+          var idAlbumArtist = mediaId.split('|');
+          logger.logInfo(
+            'Getting media item: $mediaId',
+            source: 'MusicController.getMediaItem',
+          );
+          if(idAlbumArtist[0] == "artist"){
+            logger.logInfo(
+              'Artist media item: ${idAlbumArtist.length > 1 ? idAlbumArtist[1] : ''}',
+              source: 'MusicController.getMediaItem',
+            );
+            return artistMediaItemList.where((element) => element.id == mediaId).singleOrNull;
+          }else if(idAlbumArtist[0] == "album"){
+            logger.logInfo(
+              'Album media item: ${idAlbumArtist.length > 1 ? idAlbumArtist[1] : ''} - ${idAlbumArtist.length > 2 ? idAlbumArtist[2] : ''}',
+              source: 'MusicController.getMediaItem',
+            );
+            return albumsMediaItemList.where((element) => element.id == mediaId).singleOrNull;
+          }else if(idAlbumArtist[0] == "playlist"){
+            //get playlist Id
+            logger.logInfo(
+              'Getting playlist from Android Auto: ${idAlbumArtist.length > 1 ? idAlbumArtist[1] : ''}',
+              source: 'MusicController.getMediaItem',
+            );
+            return MediaItem(id: 'playlist', title: idAlbumArtist[1]);
+          }
+          return null;
+      }
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't resolve the Android Auto media item",
+        e,
+        st,
+        source: 'MusicController.getMediaItem',
+        context: {'mediaId': mediaId},
+      );
+      return null;
     }
   }
 
@@ -243,19 +324,28 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
   }
 
   Future<void> _initAudioService() async {
-    final session = await AudioSession.instance;
-    await session.configure(const AudioSessionConfiguration.music());
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
 
-    _audioHandler = await AudioService.init(
-      builder: () => this,
-      config: const AudioServiceConfig(
-          androidNotificationOngoing: true,
-          androidStopForegroundOnPause: true,
-          androidNotificationIcon: "drawable/ic_notification",
-          androidNotificationChannelName: "Playback",
-          androidNotificationChannelId: "com.pansoft.panaudio.channel.audio"
-      ),
-    );
+      _audioHandler = await AudioService.init(
+        builder: () => this,
+        config: const AudioServiceConfig(
+            androidNotificationOngoing: true,
+            androidStopForegroundOnPause: true,
+            androidNotificationIcon: "drawable/ic_notification",
+            androidNotificationChannelName: "Playback",
+            androidNotificationChannelId: "com.pansoft.panaudio.channel.audio"
+        ),
+      );
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't initialise the audio service",
+        e,
+        st,
+        source: 'MusicController.initAudioService',
+      );
+    }
   }
 
 
@@ -273,72 +363,128 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
       processingState: AudioProcessingState.loading,
     ));
 
-    _advancedPlayer.setAudioSources(playlist).then((_) {
+    unawaited(_advancedPlayer.setAudioSources(playlist).then<void>((_) {
       // Broadcast that we've finished loading
       playbackState.add(playbackState.value.copyWith(
         processingState: AudioProcessingState.ready,
       ));
-    });
+    }, onError: (Object e, StackTrace st) {
+      _logPlaybackError(
+        "Couldn't initialise the audio player",
+        e,
+        st,
+        source: 'MusicController.init',
+      );
+    }));
 
-    _advancedPlayer.errorStream.listen((event) async{
-      logger.addToLog(LogModel(logType: "Error",logMessage: event.message, logDateTime: DateTime.now()));
-    });
+    _advancedPlayer.errorStream.listen(
+      (event) {
+        _logPlaybackError(
+          'Audio playback error',
+          event,
+          StackTrace.current,
+          source: 'MusicController.errorStream',
+          context: {'errorMessage': event.message},
+        );
+      },
+      onError: (Object e, StackTrace st) {
+        _logPlaybackError(
+          'Audio playback error stream failed',
+          e,
+          st,
+          source: 'MusicController.errorStream',
+        );
+      },
+    );
 
     _advancedPlayer.playbackEventStream.listen((event) {}, onError: (Object e, StackTrace st) {
+      _logPlaybackError(
+        e is PlatformException
+            ? "Couldn't continue playback after a platform error"
+            : 'Playback event stream error',
+        e,
+        st,
+        source: 'MusicController.playbackEventStream',
+      );
       if (e is PlatformException) {
-        logger.addToLog(LogModel(logType: "Error",logMessage: e.message, logDateTime: DateTime.now()));
         nextSong();
-      } else {
-
       }
     });
 
     _advancedPlayer.playbackEventStream.listen((event) async {
-      final prevState = playbackState.valueOrNull;
-      final prevIndex = prevState?.queueIndex;
-      final prevItem = mediaItem.valueOrNull;
-      final currentState = _transformEvent(event);
-      final currentIndex = currentState.queueIndex;
+      try {
+        final prevState = playbackState.valueOrNull;
+        final prevIndex = prevState?.queueIndex;
+        final prevItem = mediaItem.valueOrNull;
+        final currentState = _transformEvent(event);
+        final currentIndex = currentState.queueIndex;
 
 
 
 
-      if (playbackState.valueOrNull != null &&
-          playbackState.valueOrNull?.processingState !=
-              AudioProcessingState.idle &&
-          playbackState.valueOrNull?.processingState !=
-              AudioProcessingState.completed) {
-      }
-
-      playbackState.add(currentState);
-
-      if (currentIndex != null) {
-        final currentItem = _getQueueItem(currentIndex);
-
-        // Differences in queue index or item id are considered track changes
-        if (currentIndex != prevIndex || currentItem.id != prevItem?.id) {
-          mediaItem.add(currentItem);
-          if(serverType == "PanAudio") _startPlaybackProgress();
-          //  onTrackChanged(currentItem, currentState, prevItem, prevState);
+        if (playbackState.valueOrNull != null &&
+            playbackState.valueOrNull?.processingState !=
+                AudioProcessingState.idle &&
+            playbackState.valueOrNull?.processingState !=
+                AudioProcessingState.completed) {
         }
+
+        playbackState.add(currentState);
+
+        if (currentIndex != null) {
+          final currentItem = _getQueueItem(currentIndex);
+
+          // Differences in queue index or item id are considered track changes
+          if (currentIndex != prevIndex || currentItem.id != prevItem?.id) {
+            mediaItem.add(currentItem);
+            if(serverType == "PanAudio") _startPlaybackProgress();
+            //  onTrackChanged(currentItem, currentState, prevItem, prevState);
+          }
+        }
+      } catch (e, st) {
+        _logPlaybackError(
+          "Couldn't update the playback state",
+          e,
+          st,
+          source: 'MusicController.playbackEventStream',
+        );
       }
     });
 
     _advancedPlayer.positionStream.listen((position) {
-      _durationController.add(position);
-      currentTicks = position.inMicroseconds * 10;
-      if(serverType == "Subsonic" && position.inSeconds > 40) _playbackPausePlay(false);
+      try {
+        _durationController.add(position);
+        currentTicks = position.inMicroseconds * 10;
+        if(serverType == "Subsonic" && position.inSeconds > 40) _playbackPausePlay(false);
+      } catch (e, st) {
+        _logPlaybackError(
+          "Couldn't update the playback position",
+          e,
+          st,
+          source: 'MusicController.positionStream',
+        );
+      }
 
     });
 
     _advancedPlayer.bufferedPositionStream.listen((position){
-      _bufferController.add(position);
+      try {
+        _bufferController.add(position);
+      } catch (e, st) {
+        _logPlaybackError(
+          "Couldn't update the buffered position",
+          e,
+          st,
+          source: 'MusicController.bufferedPositionStream',
+        );
+      }
     });
 
 
     _advancedPlayer.currentIndexStream.listen((event) {
       setUiElements();
-      setDownloaded(currentSource!.tag.id);
+      final songId = currentSource?.tag.id;
+      if (songId != null) setDownloaded(songId);
       // _updatePlaybackProgress();
      // _startPlaybackProgress();
     });
@@ -407,61 +553,94 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
 
 
   _playbackPausePlay(bool pause)async{
-    var playbackLog = GetStorage().read('playbackReporting') ?? false;
-    if(playbackLog) {
-      var userId = await GetStorage().read('userId');
-      serverType = GetStorage().read('ServerType') ?? "Jellyfin";
+    try {
+      var playbackLog = GetStorage().read('playbackReporting') ?? false;
+      if(playbackLog) {
+        var userId = await GetStorage().read('userId');
+        serverType = GetStorage().read('ServerType') ?? "Jellyfin";
 
-      IHandler jellyfinHandler = GetIt.instance<IHandler>(instanceName: serverType);
-      String current = currentSource!.tag.id;
-      bool playing = playbackState.valueOrNull?.playing ?? false;
-      await jellyfinHandler.updatePlaybackProgress(
-          current, userId, pause, currentTicks!);
+        IHandler jellyfinHandler = GetIt.instance<IHandler>(instanceName: serverType);
+        String current = currentSource!.tag.id;
+        await jellyfinHandler.updatePlaybackProgress(
+            current, userId, pause, currentTicks!);
+      }
+    } catch (e, st) {
+      _logPlaybackError(
+        pause
+            ? "Couldn't report playback pause to the server"
+            : "Couldn't report playback resume to the server",
+        e,
+        st,
+        source: 'MusicController._playbackPausePlay',
+        context: {'paused': pause, 'ticks': currentTicks},
+      );
     }
   }
 
   _startPlaybackProgress()async{
-    var playbackLog = GetStorage().read('playbackReporting') ?? false;
-    if(playbackLog) {
-      var userId = await GetStorage().read('userId') ?? "NoUser";
-      String current = currentSource!.tag.id;
-      if(current != "TT"){
-        await logger.addToLog(LogModel(logType: "Log",logMessage: "Playback Logging. Logging song: ${currentSource!.tag.title}", logDateTime: DateTime.now()));
-        await jellyfinHandler.startPlaybackReporting(current, userId);
-      }
+    try {
+      var playbackLog = GetStorage().read('playbackReporting') ?? false;
+      if(playbackLog) {
+        var userId = await GetStorage().read('userId') ?? "NoUser";
+        String current = currentSource!.tag.id;
+        if(current != "TT"){
+          await logger.logInfo(
+            'Playback logging started for "${currentSource!.tag.title}"',
+            source: 'MusicController._startPlaybackProgress',
+            context: {'songId': current, 'serverType': serverType},
+          );
+          await jellyfinHandler.startPlaybackReporting(current, userId);
+        }
 
+      }
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't report playback start to the server",
+        e,
+        st,
+        source: 'MusicController._startPlaybackProgress',
+      );
     }
   }
 
   _updatePlaybackProgress()async{
-    var playbackLog = GetStorage().read('playbackReporting') ?? false;
-    if(playbackLog){
-      var userId = await GetStorage().read('userId');
-      String current = currentSource!.tag.id;
-      bool playing = playbackState.valueOrNull?.playing ?? false;
+    try {
+      var playbackLog = GetStorage().read('playbackReporting') ?? false;
+      if(playbackLog){
+        var userId = await GetStorage().read('userId');
+        String current = currentSource!.tag.id;
 
 
-      if(playbackState.valueOrNull?.playing == true && serverType != "PanAudio"){
-        if(lastUpdateStatus == false || lastUpdateSong != current){
-          lastUpdateStatus = true;
-          lastUpdateSong = current;
-          await jellyfinHandler.startPlaybackReporting(current, userId);
-        }else{
-          //update song progress
+        if(playbackState.valueOrNull?.playing == true && serverType != "PanAudio"){
+          if(lastUpdateStatus == false || lastUpdateSong != current){
+            lastUpdateStatus = true;
+            lastUpdateSong = current;
+            await jellyfinHandler.startPlaybackReporting(current, userId);
+          }else{
+            //update song progress
 
-          await jellyfinHandler.updatePlaybackProgress(current, userId, false, currentTicks!);
-        }
+            await jellyfinHandler.updatePlaybackProgress(current, userId, false, currentTicks!);
+          }
 
-      }else if(playbackState.valueOrNull?.playing == false){
-        if(lastUpdateStatus == true){
-          lastUpdateStatus = false;
-          lastUpdateSong = current;
-          //await jellyfinHandler.stopPlaybackReporting(current, userId);
-          await jellyfinHandler.updatePlaybackProgress(current, userId, true, currentTicks!);
+        }else if(playbackState.valueOrNull?.playing == false){
+          if(lastUpdateStatus == true){
+            lastUpdateStatus = false;
+            lastUpdateSong = current;
+            //await jellyfinHandler.stopPlaybackReporting(current, userId);
+            await jellyfinHandler.updatePlaybackProgress(current, userId, true, currentTicks!);
+          }
+
         }
 
       }
-
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't update playback progress on the server",
+        e,
+        st,
+        source: 'MusicController._updatePlaybackProgress',
+        context: {'ticks': currentTicks},
+      );
     }
 
   }
@@ -469,28 +648,60 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
 
   @override
   Future<void> play()async{
-    playbackState.add(playbackState.value.copyWith(
-      playing: true,
-      controls: [MediaControl.pause],
-    ));
-    _advancedPlayer.play();
-    await _playbackPausePlay(false);
-    // await _updatePlaybackProgress();
-    // MusicHelper helper = MusicHelper();
-    notifyListeners();
-    // helper.setUiElements(false);
+    try {
+      playbackState.add(playbackState.value.copyWith(
+        playing: true,
+        controls: [MediaControl.pause],
+      ));
+      unawaited(_advancedPlayer.play().then<void>((_) {}, onError: (Object e, StackTrace st) {
+        _logPlaybackError(
+          "Couldn't start audio playback",
+          e,
+          st,
+          source: 'MusicController.play',
+        );
+      }));
+      await _playbackPausePlay(false);
+      // await _updatePlaybackProgress();
+      // MusicHelper helper = MusicHelper();
+      notifyListeners();
+      // helper.setUiElements(false);
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't start audio playback",
+        e,
+        st,
+        source: 'MusicController.play',
+      );
+    }
   }
 
   @override
   Future<void> pause()async{
-    playbackState.add(playbackState.value.copyWith(
-      playing: false,
-      controls: [MediaControl.play],
-    ));
-    _advancedPlayer.pause();
-    await _playbackPausePlay(true);
-    //   await _updatePlaybackProgress();
-    notifyListeners();
+    try {
+      playbackState.add(playbackState.value.copyWith(
+        playing: false,
+        controls: [MediaControl.play],
+      ));
+      unawaited(_advancedPlayer.pause().then<void>((_) {}, onError: (Object e, StackTrace st) {
+        _logPlaybackError(
+          "Couldn't pause audio playback",
+          e,
+          st,
+          source: 'MusicController.pause',
+        );
+      }));
+      await _playbackPausePlay(true);
+      //   await _updatePlaybackProgress();
+      notifyListeners();
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't pause audio playback",
+        e,
+        st,
+        source: 'MusicController.pause',
+      );
+    }
   }
 
   @override
@@ -510,48 +721,87 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
   Stream<Duration> get bufferStream => _bufferController.stream;
 
   void setDownloaded(String id)async{
-    var documentsDar = await getApplicationDocumentsDirectory();
+    try {
+      var documentsDar = await getApplicationDocumentsDirectory();
 
-    final directory = Directory(p.joinAll([documentsDar.path, 'panaudio/cache/']));
-    if (!directory.existsSync()) {
-      directory.createSync(recursive: true);
-    }
-    final files = directory.listSync();
+      final directory = Directory(p.joinAll([documentsDar.path, 'panaudio/cache/']));
+      if (!directory.existsSync()) {
+        directory.createSync(recursive: true);
+      }
+      final files = directory.listSync();
 
 
 
-    if(files.where((element) => element.path.contains(id)).isNotEmpty){
-      await songsHelper.openBox();
-      await songsHelper.setDownloaded(id);
+      if(files.where((element) => element.path.contains(id)).isNotEmpty){
+        await songsHelper.openBox();
+        await songsHelper.setDownloaded(id);
+      }
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't check whether the song is downloaded",
+        e,
+        st,
+        source: 'MusicController.setDownloaded',
+        context: {'songId': id},
+      );
     }
   }
 
 
   void onInit()async{
-    currentSource = getCurrentSong();
-    _loadServerConfig();
-    await loadAlbums();
+    try {
+      currentSource = getCurrentSong();
+      _loadServerConfig();
+      await loadAlbums();
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't initialise playback state",
+        e,
+        st,
+        source: 'MusicController.onInit',
+      );
+    }
   }
 
   /// (Re)loads the server configuration from storage and resolves the active
   /// server handler. Called from the constructor (so the Android Auto browse
   /// tree works on a cold start) and again from [onInit].
   void _loadServerConfig() {
-    serverType = GetStorage().read('ServerType') ?? "Jellyfin";
-    baseServerUrl = GetStorage().read('serverUrl') ?? "";
-    jellyfinHandler = GetIt.instance<IHandler>(instanceName: serverType);
+    try {
+      serverType = GetStorage().read('ServerType') ?? "Jellyfin";
+      baseServerUrl = GetStorage().read('serverUrl') ?? "";
+      jellyfinHandler = GetIt.instance<IHandler>(instanceName: serverType);
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't load the server configuration",
+        e,
+        st,
+        source: 'MusicController._loadServerConfig',
+      );
+    }
   }
 
   loadArtists()async{
+    try {
+      await logger.logInfo(
+        'Loading artists for Android Auto',
+        source: 'MusicController.loadArtists',
+      );
+      await artistsHelper.openBox();
+      var artistList = artistsHelper.returnFavouriteArtistsByPlayCount();
 
-    await logger.addToLog(LogModel(logType: "Log",logMessage: "Loading artists for android auto", logDateTime: DateTime.now()));
-    await artistsHelper.openBox();
-    var artistList = artistsHelper.returnFavouriteArtistsByPlayCount();
-
-    artistMediaItemList.clear();
-    for(var artist in artistList){
-      var pictureUri = Uri.parse("$baseServerUrl/Items/${artist.id}/Images/Primary?fillHeight=480&fillWidth=480&quality=96");
-      artistMediaItemList.add(MediaItem(id: 'artist|${artist.name}',title: artist.name, artUri: pictureUri, playable: true));
+      artistMediaItemList.clear();
+      for(var artist in artistList){
+        var pictureUri = Uri.parse("$baseServerUrl/Items/${artist.id}/Images/Primary?fillHeight=480&fillWidth=480&quality=96");
+        artistMediaItemList.add(MediaItem(id: 'artist|${artist.name}',title: artist.name, artUri: pictureUri, playable: true));
+      }
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't load artists for Android Auto",
+        e,
+        st,
+        source: 'MusicController.loadArtists',
+      );
     }
 
   }
@@ -579,19 +829,33 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
         playlistList.add(MediaItem(id: "playlist|${playlist.id}", title: playlist.name!));
       }
       playlistMediaItemList.addAll(playlistList);
-    }catch(e){
-      await logger.addToLog(LogModel(logType: "Error", logMessage: "Error Loading playlist", logDateTime: DateTime.now()));
+    }catch(e, st){
+      _logPlaybackError(
+        "Couldn't load playlists for Android Auto",
+        e,
+        st,
+        source: 'MusicController.loadPlaylists',
+      );
     }
 
 
   }
 
   loadAlbums()async{
-    await albumsHelper.openBox();
-    albumsMediaItemList.clear();
-    var albumsList = albumsHelper.returnFavouriteAlbumsByPlayCount();
-    for(var album in albumsList){
-      albumsMediaItemList.add(MediaItem(id: 'album|${album.artist}|${album.name}',artist: album.artist, title: album.name, artUri: Uri.parse(album.picture), playable: true));
+    try {
+      await albumsHelper.openBox();
+      albumsMediaItemList.clear();
+      var albumsList = albumsHelper.returnFavouriteAlbumsByPlayCount();
+      for(var album in albumsList){
+        albumsMediaItemList.add(MediaItem(id: 'album|${album.artist}|${album.name}',artist: album.artist, title: album.name, artUri: Uri.parse(album.picture), playable: true));
+      }
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't load albums for Android Auto",
+        e,
+        st,
+        source: 'MusicController.loadAlbums',
+      );
     }
   }
 
@@ -600,35 +864,61 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
       var songs = await playlistItemsControllers.getPlaylistData(playlistId);
       var mappedSongs = mapper.returnStreamModelsList(songs);
       await addPlaylistToQueue(mappedSongs);
-    }catch(e){
-      logger.addToLog(LogModel(logType: "Error",logMessage: e.toString(), logDateTime: DateTime.now()));
+    }catch(e, st){
+      _logPlaybackError(
+        "Couldn't play the selected playlist",
+        e,
+        st,
+        source: 'MusicController.playSongsInPlaylist',
+        context: {'playlistId': playlistId},
+      );
     }
 
   }
 
   playSongsInAlbum(String artist, String album)async{
-    logger.addToLog(LogModel(logType: "Error",logMessage:"Trying to play album from android auto: $album for $artist}", logDateTime: DateTime.now()));
+    logger.logInfo(
+      'Trying to play album from Android Auto: $album by $artist',
+      source: 'MusicController.playSongsInAlbum',
+      context: {'artist': artist, 'album': album},
+    );
 
     try{
       await songsHelper.openBox();
       var songs = songsHelper.returnSongsFromAlbum(artist, album);
       List<StreamModel> streamModels = await mapper.convertHiveSongsToStreamModelSongs(songs);
       await addPlaylistToQueue(streamModels);
-    }catch(e){
-      logger.addToLog(LogModel(logType: "Error",logMessage: e.toString(), logDateTime: DateTime.now()));
+    }catch(e, st){
+      _logPlaybackError(
+        "Couldn't play the selected album",
+        e,
+        st,
+        source: 'MusicController.playSongsInAlbum',
+        context: {'artist': artist, 'album': album},
+      );
     }
   }
 
   playAllSongsFromArtist(String artist)async{
-    logger.addToLog(LogModel(logType: "Log",logMessage:"Trying to play Artist: $artist}", logDateTime: DateTime.now()));
+    logger.logInfo(
+      'Trying to play artist: $artist',
+      source: 'MusicController.playAllSongsFromArtist',
+      context: {'artist': artist},
+    );
 
     try{
       await songsHelper.openBox();
       var songs = songsHelper.returnSongsForArtist(artist);
       List<StreamModel> streamModels = await mapper.convertHiveSongsToStreamModelSongs(songs);
       await addPlaylistToQueue(streamModels);
-    }catch(e){
-      logger.addToLog(LogModel(logType: "Error",logMessage: e.toString(), logDateTime: DateTime.now()));
+    }catch(e, st){
+      _logPlaybackError(
+        "Couldn't play songs by the selected artist",
+        e,
+        st,
+        source: 'MusicController.playAllSongsFromArtist',
+        context: {'artist': artist},
+      );
     }
 
 
@@ -640,13 +930,24 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
   }
 
   Future<bool> cacheFile({required String url, String? path}) async {
-    var openDir = await getApplicationDocumentsDirectory();
-    final dirPath = path ?? openDir.path;
-    final storedPath = await IoClient.download(url: url, path: dirPath);
-    if (storedPath != null) {
-      return true;
+    try {
+      var openDir = await getApplicationDocumentsDirectory();
+      final dirPath = path ?? openDir.path;
+      final storedPath = await IoClient.download(url: url, path: dirPath);
+      if (storedPath != null) {
+        return true;
+      }
+      return false;
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't cache the song file",
+        e,
+        st,
+        source: 'MusicController.cacheFile',
+        context: {'path': path, 'url': url},
+      );
+      return false;
     }
-    return false;
   }
 
   getSongUrl(String id)async{
@@ -664,16 +965,27 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
   }
 
   Future<bool> downloadSong(String id, String codec)async{
-    var documentsDar = await getApplicationDocumentsDirectory();
+    try {
+      var documentsDar = await getApplicationDocumentsDirectory();
 
-    baseServerUrl = await GetStorage().read('serverUrl');
-    String songUrl = await getSongUrl(id);
-    var result = await cacheFile(url: songUrl, path: p.joinAll([documentsDar.path, 'panaudio/cache/', '$id.$codec']));
+      baseServerUrl = await GetStorage().read('serverUrl');
+      String songUrl = await getSongUrl(id);
+      var result = await cacheFile(url: songUrl, path: p.joinAll([documentsDar.path, 'panaudio/cache/', '$id.$codec']));
 
-    if(result){
-      setDownloaded(id);
-      return true;
-    }else{
+      if(result){
+        setDownloaded(id);
+        return true;
+      }else{
+        return false;
+      }
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't download the song",
+        e,
+        st,
+        source: 'MusicController.downloadSong',
+        context: {'songId': id, 'codec': codec},
+      );
       return false;
     }
   }
@@ -703,36 +1015,61 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
 
   //the bool is for wether the command comes from the play/pause button or from the queue
   void playPause(bool play, bool ignore) {
+    try {
+      //_isPlaying = !_isPlaying;
+      //AudioSource dd = LockCachingAudioSource(uri)
+      if(!ignore){
+        if(_advancedPlayer.audioSource == null){
+          unawaited(_advancedPlayer.setAudioSources(playlist).then<void>((_) {}, onError: (Object e, StackTrace st) {
+            _logPlaybackError(
+              "Couldn't load the playback queue",
+              e,
+              st,
+              source: 'MusicController.playPause',
+            );
+          }));
+        }
 
-    //_isPlaying = !_isPlaying;
-    //AudioSource dd = LockCachingAudioSource(uri)
-    if(!ignore){
-      if(_advancedPlayer.audioSource == null){
-        _advancedPlayer.setAudioSources(playlist);
-      }
+        isPlaying = _advancedPlayer.playing;
+        if(play){
+          if(isPlaying!){
+            pause();
 
-      isPlaying = _advancedPlayer.playing;
-      if(play){
-        if(isPlaying!){
-          pause();
-
+          }else{
+            this.play();
+          }
         }else{
+          //  _advancedPlayer.stop();
           this.play();
         }
-      }else{
-        //  _advancedPlayer.stop();
-        this.play();
       }
+      setUiElements();
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't toggle playback",
+        e,
+        st,
+        source: 'MusicController.playPause',
+      );
     }
-    setUiElements();
 
   }
 
   @override
   Future<void> seek(Duration seek)async{
-    await _advancedPlayer.seek(seek, index: _advancedPlayer.currentIndex);
-    await _updatePlaybackProgress();
-    setUiElements();
+    try {
+      await _advancedPlayer.seek(seek, index: _advancedPlayer.currentIndex);
+      await _updatePlaybackProgress();
+      setUiElements();
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't seek the current song",
+        e,
+        st,
+        source: 'MusicController.seek',
+        context: {'positionMs': seek.inMilliseconds},
+      );
+    }
   }
 
   getQueue(){
@@ -740,20 +1077,42 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
     //setUiElements();
   }
 
-  updateCurrentSongFavStatus(){
-    jellyfinHandler.updateFavouriteStatus(_advancedPlayer.sequenceState?.currentSource!.tag.id, !_advancedPlayer.sequenceState?.currentSource!.tag.extras["favourite"]);
-    songsHelper.likeSongById(_advancedPlayer.sequenceState?.currentSource!.tag.id, !_advancedPlayer.sequenceState?.currentSource!.tag.extras["favourite"]);
-    _advancedPlayer.sequenceState?.currentSource!.tag.extras["favourite"] = !_advancedPlayer.sequenceState?.currentSource!.tag.extras["favourite"];
-    setUiElements();
+  Future<void> updateCurrentSongFavStatus()async{
+    try {
+      final source = _advancedPlayer.sequenceState?.currentSource;
+      final tag = source?.tag;
+      if (tag == null) return;
+      final currentFavourite = tag.extras["favourite"] == true;
+      await jellyfinHandler.updateFavouriteStatus(tag.id, !currentFavourite);
+      songsHelper.likeSongById(tag.id, !currentFavourite);
+      tag.extras["favourite"] = !currentFavourite;
+      setUiElements();
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't update the favourite status",
+        e,
+        st,
+        source: 'MusicController.updateCurrentSongFavStatus',
+      );
+    }
   }
 
   setUiElements() async{
-    currentSource = getCurrentSong();
-    npChange = !npChange;
-    isPlaying = _advancedPlayer.playing;
-    await Future.delayed(const Duration(milliseconds: 60));
-    playbackState;
-    notifyListeners();
+    try {
+      currentSource = getCurrentSong();
+      npChange = !npChange;
+      isPlaying = _advancedPlayer.playing;
+      await Future.delayed(const Duration(milliseconds: 60));
+      playbackState;
+      notifyListeners();
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't update the playback controls",
+        e,
+        st,
+        source: 'MusicController.setUiElements',
+      );
+    }
   }
 
   mostPlayed()async{
@@ -761,9 +1120,14 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
       await songsHelper.openBox();
       var songsRaw = await songsHelper.returnMostPlayedSongs();
       var songs = await mapper.convertHiveSongsToStreamModelSongs(songsRaw);
-      addPlaylistToQueue(songs);
-    }catch(e){
-      await logger.addToLog(LogModel(logType: "Error", logMessage: "Error getting most played", logDateTime: DateTime.now()));
+      await addPlaylistToQueue(songs);
+    }catch(e, st){
+      _logPlaybackError(
+        "Couldn't start playing the most played songs",
+        e,
+        st,
+        source: 'MusicController.mostPlayed',
+      );
     }
   }
 
@@ -777,9 +1141,14 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
       await songsHelper.openBox();
       var songsRaw = await songsHelper.returnFavouriteSongs();
       var songs = await mapper.convertHiveSongsToStreamModelSongs(songsRaw);
-      addPlaylistToQueue(songs);
-    }catch(e){
-      await logger.addToLog(LogModel(logType: "Error", logMessage: "Error auto playing", logDateTime: DateTime.now()));
+      await addPlaylistToQueue(songs);
+    }catch(e, st){
+      _logPlaybackError(
+        "Couldn't start playing liked songs",
+        e,
+        st,
+        source: 'MusicController._autoPlay',
+      );
     }
 
   }
@@ -787,35 +1156,35 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
 
   //play
   resume() async {
-    await getToken();
-    baseServerUrl = GetStorage().read('serverUrl');
+    try {
+      await getToken();
+      baseServerUrl = GetStorage().read('serverUrl');
 
-    String baseUrl = await getSongUrl(tempId!);
-    List<String> timeParts = tempDuration!.split(':');
+      String baseUrl = await getSongUrl(tempId!);
+      List<String> timeParts = tempDuration!.split(':');
 
-    var documentsDar = await getApplicationDocumentsDirectory();
+      var documentsDar = await getApplicationDocumentsDirectory();
 
-    LockCachingAudioSource source = LockCachingAudioSource(Uri.parse(baseUrl),
-        cacheFile: File(p.joinAll([documentsDar.path, 'panaudio/cache/', '$tempId.$tempCodec'])),
-        tag: MediaItem(
-          // Specify a unique ID for each media item:
-          id: tempId!,
-          // Metadata to display in the notification:
-          album: tempArtist ?? "",
-          title: tempAlbum ?? "",
-          extras: {"favourite": tempFavourite ?? false,
-            "bitrate": tempBitrate ?? "",
-            "bitdepth": tempBitdepth ?? "",
-            "samplerate": tempSampleRate ?? "",
-            "codec": tempCodec ?? "",
-            "downloaded": tempDownloaded ?? false,
-            "pictureUrl": tempPicture ?? ""
-          },
-          artUri: Uri.parse(tempPicture!),
-          duration: durationParser(tempDuration!),
-        ));
+      LockCachingAudioSource source = LockCachingAudioSource(Uri.parse(baseUrl),
+          cacheFile: File(p.joinAll([documentsDar.path, 'panaudio/cache/', '$tempId.$tempCodec'])),
+          tag: MediaItem(
+            // Specify a unique ID for each media item:
+            id: tempId!,
+            // Metadata to display in the notification:
+            album: tempArtist ?? "",
+            title: tempAlbum ?? "",
+            extras: {"favourite": tempFavourite ?? false,
+              "bitrate": tempBitrate ?? "",
+              "bitdepth": tempBitdepth ?? "",
+              "samplerate": tempSampleRate ?? "",
+              "codec": tempCodec ?? "",
+              "downloaded": tempDownloaded ?? false,
+              "pictureUrl": tempPicture ?? ""
+            },
+            artUri: Uri.parse(tempPicture!),
+            duration: durationParser(tempDuration!),
+          ));
 
-    try{
       List<LockCachingAudioSource> list = [];
       list.add(source);
       playlist.addAll(list);
@@ -823,8 +1192,8 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
         var countPlaylist = playlist.length;
         //_advancedPlayer.dynamicSet(url: baseUrl);
 
-        _advancedPlayer.setAudioSources(list, initialIndex: countPlaylist-1);
-        playlistPlay();
+        await _advancedPlayer.setAudioSources(list, initialIndex: countPlaylist-1);
+        await playlistPlay();
         await _updatePlaybackProgress();
 
       }else{
@@ -833,11 +1202,30 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
 
       playPause(false,true);
 
-
-    }on PlayerException {
-      //log error
-    }on PlayerInterruptedException {
-      //log error
+    } on PlayerException catch (e, st) {
+      _logPlaybackError(
+        "Couldn't start playing the song",
+        e,
+        st,
+        source: 'MusicController.resume',
+        context: {'songId': tempId, 'title': tempAlbum, 'artist': tempArtist},
+      );
+    } on PlayerInterruptedException catch (e, st) {
+      _logPlaybackError(
+        'Playback was interrupted while starting the song',
+        e,
+        st,
+        source: 'MusicController.resume',
+        context: {'songId': tempId, 'title': tempAlbum, 'artist': tempArtist},
+      );
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't start playing the song",
+        e,
+        st,
+        source: 'MusicController.resume',
+        context: {'songId': tempId, 'title': tempAlbum, 'artist': tempArtist},
+      );
     }
 
   }
@@ -847,61 +1235,110 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
 
 
   IndexedAudioSource? getCurrentSong(){
+    try {
+      Uri artUri;
+      try {
+        artUri = Uri.parse(tempPicture ?? 'https://error.com');
+      } catch (_) {
+        artUri = Uri.parse('https://error.com');
+      }
+      IndexedAudioSource ss = AudioSource.uri(
+        Uri.parse("www.test.com"),
+        tag: MediaItem(
+          // Specify a unique ID for each media item:
+          id: "TT",
+          // Metadata to display in the notification:
+          album: tempArtist ?? "",
+          title: tempAlbum ?? "",
+          duration: const Duration(seconds: 0),
+          displayDescription: tempPicture ??  ("error"),
+          extras: {'favourite': tempFavourite ?? false,
+            "bitrate": "",
+            "bitdepth": "",
+            "samplerate": "",
+            "codec": "",
+            "downloaded": false,
+            "pictureUrl": ""
+          },
+          artUri: artUri,
+        ),
+      );
 
-    IndexedAudioSource ss = AudioSource.uri(
-      Uri.parse("www.test.com"),
-      tag: MediaItem(
-        // Specify a unique ID for each media item:
-        id: "TT",
-        // Metadata to display in the notification:
-        album: tempArtist ?? "",
-        title: tempAlbum ?? "",
-        duration: const Duration(seconds: 0),
-        displayDescription: tempPicture ??  ("error"),
-        extras: {'favourite': tempFavourite ?? false,
-          "bitrate": "",
-          "bitdepth": "",
-          "samplerate": "",
-          "codec": "",
-          "downloaded": false,
-          "pictureUrl": ""
-        },
-        artUri: Uri.parse(tempPicture ?? ('https://error.com')),
-      ),
-    );
 
-
-    return _advancedPlayer.sequenceState?.currentSource ?? ss;
+      return _advancedPlayer.sequenceState?.currentSource ?? ss;
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't resolve the current song",
+        e,
+        st,
+        source: 'MusicController.getCurrentSong',
+      );
+      return null;
+    }
 
   }
 
 
   previousSong() async{
-
-    _advancedPlayer.seekToPrevious();
-    setUiElements();
+    try {
+      await _advancedPlayer.seekToPrevious();
+      setUiElements();
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't go to the previous song",
+        e,
+        st,
+        source: 'MusicController.previousSong',
+      );
+    }
 
   }
 
   void seekSong(int index) async{
-    if(!_advancedPlayer.playing){
-      _advancedPlayer.play();
-      _advancedPlayer.seek(Duration.zero, index: index);
-    }else{
-      _advancedPlayer.seek(Duration.zero, index: index);
+    try {
+      if(!_advancedPlayer.playing){
+        unawaited(_advancedPlayer.play().then<void>((_) {}, onError: (Object e, StackTrace st) {
+          _logPlaybackError(
+            "Couldn't start playback after selecting a song",
+            e,
+            st,
+            source: 'MusicController.seekSong',
+          );
+        }));
+        await _advancedPlayer.seek(Duration.zero, index: index);
+      }else{
+        await _advancedPlayer.seek(Duration.zero, index: index);
+      }
+      setUiElements();
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't play the selected song from the queue",
+        e,
+        st,
+        source: 'MusicController.seekSong',
+        context: {'queueIndex': index},
+      );
     }
-    setUiElements();
 
   }
 
   nextSong() async{
-    if(_advancedPlayer.currentIndex == (currentQueue!.length - 1) && GetStorage().read('autoPlay')){
-      await _autoPlay();
-    }else{
-      _advancedPlayer.seekToNext();
-    }
+    try {
+      if(_advancedPlayer.currentIndex == (currentQueue!.length - 1) && GetStorage().read('autoPlay')){
+        await _autoPlay();
+      }else{
+        await _advancedPlayer.seekToNext();
+      }
 
-    setUiElements();
+      setUiElements();
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't go to the next song",
+        e,
+        st,
+        source: 'MusicController.nextSong',
+      );
+    }
   }
 
   void addNextInQueue(StreamModel value){
@@ -927,138 +1364,13 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
   }
 
   _addSongToQueue(StreamModel stream)async{
-    var documentsDar = await getApplicationDocumentsDirectory();
-    String pictureUrl = stream.picture!;
-    String id = stream.id!;
-    String codec = stream.codec!;
-    //   String baseUrl = "$baseServerUrl/Items/$id/Download?api_key=$accessToken";
-    String baseUrl = await getSongUrl(id);
-
-    LockCachingAudioSource source = LockCachingAudioSource(Uri.parse(baseUrl),
-      cacheFile: File(p.joinAll([documentsDar.path, 'panaudio/cache/', '$id.$codec'])),
-      tag: MediaItem(
-        // Specify a unique ID for each media item:
-        id: stream.id!,
-        // Metadata to display in the notification:
-        album: stream.composer ?? "Error",
-        title: stream.title ?? "Error",
-        extras: {
-          "favourite": stream.isFavourite,
-          "bitrate": stream.bitrate.toString(),
-          "bitdepth": stream.bitdepth.toString(),
-          "samplerate": stream.samplerate.toString(),
-          "codec": stream.codec,
-          "downloaded": stream.downloaded,
-          "pictureUrl": pictureUrl
-        },
-        duration: durationParser(stream.long!),
-        artUri: Uri.parse(pictureUrl),
-      ),);
-
-    playlist.add(source);
-  }
-
-
-  void playSong(StreamModel value)async{
-
-    if(playlist.length == 0){
-      tempId = value.id;
-      tempAlbum = value.title;
-      tempArtist = value.composer;
-      tempPicture = value.picture;
-      tempFavourite = value.isFavourite;
-      tempDuration = value.long;
-      tempCodec = value.codec;
-      tempBitdepth = value.bitdepth.toString();
-      tempBitrate = value.bitrate.toString();
-      tempSampleRate = value.samplerate.toString();
-      tempDownloaded = value.downloaded;
-      resume();
-    }else{
+    try {
       var documentsDar = await getApplicationDocumentsDirectory();
-      String pictureUrl = value.picture!;
-      String id = value.id!;
-      //   String baseUrl = "$baseServerUrl/Items/$id/Download?api_key=$accessToken";
-      String baseUrl = await getSongUrl(id);
-      List<String> timeParts = value.long!.split(':');
-      LockCachingAudioSource source = LockCachingAudioSource(Uri.parse(baseUrl),
-        cacheFile: File(p.joinAll([documentsDar.path, 'panaudio/cache/', '$id.$tempCodec'])),
-        tag: MediaItem(
-          // Specify a unique ID for each media item:
-          id: value.id!,
-          // Metadata to display in the notification:
-          album: value.composer ?? "Error",
-          title: value.title ?? "Error",
-          extras: {
-            "favourite": value.isFavourite,
-            "bitrate": value.bitrate.toString(),
-            "bitdepth": value.bitdepth.toString(),
-            "samplerate": value.samplerate.toString(),
-            "codec": value.codec,
-            "downloaded": value.downloaded,
-
-          },
-          duration: durationParser(value.long!),
-          artUri: Uri.parse(pictureUrl),
-        ),);
-
-      int indexVal = _advancedPlayer.currentIndex!+1;
-      playlist.insert(indexVal, source);
-      setUiElements();
-      notifyListeners();
-    }
-
-
-  }
-
-  void clearQueue(){
-    playlist.clear();
-    setUiElements();
-    //  queue.clear();
-  }
-
-  playlistPlay()async{
-    _advancedPlayer.play();
-    await _updatePlaybackProgress();
-    isPlaying = _advancedPlayer.playing;
-    getQueue();
-    notifyListeners();
-  }
-
-  durationParser(String long){
-    Duration duration;
-
-    if(long.contains(':')){
-      List<String> timeParts = long.split(':');
-      duration = Duration(minutes: int.parse(timeParts[0]), seconds: int.parse(timeParts[1]));
-    }else{
-      duration = Duration(seconds: int.parse(long));
-    }
-
-    return duration;
-  }
-
-  addPlaylistToQueue(List<StreamModel> listOfStreams, {int index = 0}) async{
-    clearQueue();
-    var documentsDar = await getApplicationDocumentsDirectory();
-    List<LockCachingAudioSource> sourceList = [];
-    int count = playlist.length;
-
-    if(accessToken == null){
-      await getToken();
-    }
-
-    for(var stream in listOfStreams){
       String pictureUrl = stream.picture!;
       String id = stream.id!;
       String codec = stream.codec!;
-      //    String baseUrl = "$baseServerUrl/Audio/$id/stream";
+      //   String baseUrl = "$baseServerUrl/Items/$id/Download?api_key=$accessToken";
       String baseUrl = await getSongUrl(id);
-      //  String baseUrl = "$baseServerUrl/Items/$id/Download?api_key=$accessToken";
-
-
-    CacheHelper cacheHelper = CacheHelper();
-
 
       LockCachingAudioSource source = LockCachingAudioSource(Uri.parse(baseUrl),
         cacheFile: File(p.joinAll([documentsDar.path, 'panaudio/cache/', '$id.$codec'])),
@@ -1075,33 +1387,244 @@ class MusicController extends BaseAudioHandler with ChangeNotifier {
             "samplerate": stream.samplerate.toString(),
             "codec": stream.codec,
             "downloaded": stream.downloaded,
-            "pictureUrl": pictureUrl,
+            "pictureUrl": pictureUrl
           },
-
-        //  duration: Duration(seconds: int.parse(stream.long!)),
           duration: durationParser(stream.long!),
-          artUri: await cacheHelper.getCachedImage(pictureUrl) ?? Uri.parse(pictureUrl)
-
+          artUri: Uri.parse(pictureUrl),
         ),);
 
-      sourceList.add(source);
-//duration: Duration(minutes: int.parse(timeParts[0]), seconds: int.parse(timeParts[1])),
+      playlist.add(source);
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't add the song to the queue",
+        e,
+        st,
+        source: 'MusicController._addSongToQueue',
+        context: {
+          'songId': stream.id,
+          'title': stream.title,
+          'artist': stream.composer,
+          'codec': stream.codec,
+          'length': stream.long,
+        },
+      );
     }
-    playlist.addAll(sourceList);
-    _advancedPlayer.setAudioSources(playlist, initialIndex: index, initialPosition: Duration.zero);
+  }
 
-    if(_isPlaying == false){
-      _isPlaying = !_isPlaying;
-      setUiElements();
+
+  void playSong(StreamModel value)async{
+    try {
+      if(playlist.length == 0){
+        tempId = value.id;
+        tempAlbum = value.title;
+        tempArtist = value.composer;
+        tempPicture = value.picture;
+        tempFavourite = value.isFavourite;
+        tempDuration = value.long;
+        tempCodec = value.codec;
+        tempBitdepth = value.bitdepth.toString();
+        tempBitrate = value.bitrate.toString();
+        tempSampleRate = value.samplerate.toString();
+        tempDownloaded = value.downloaded;
+        await resume();
+      }else{
+        var documentsDar = await getApplicationDocumentsDirectory();
+        String pictureUrl = value.picture!;
+        String id = value.id!;
+        //   String baseUrl = "$baseServerUrl/Items/$id/Download?api_key=$accessToken";
+        String baseUrl = await getSongUrl(id);
+        List<String> timeParts = value.long!.split(':');
+        LockCachingAudioSource source = LockCachingAudioSource(Uri.parse(baseUrl),
+          cacheFile: File(p.joinAll([documentsDar.path, 'panaudio/cache/', '$id.$tempCodec'])),
+          tag: MediaItem(
+            // Specify a unique ID for each media item:
+            id: value.id!,
+            // Metadata to display in the notification:
+            album: value.composer ?? "Error",
+            title: value.title ?? "Error",
+            extras: {
+              "favourite": value.isFavourite,
+              "bitrate": value.bitrate.toString(),
+              "bitdepth": value.bitdepth.toString(),
+              "samplerate": value.samplerate.toString(),
+              "codec": value.codec,
+              "downloaded": value.downloaded,
+
+            },
+            duration: durationParser(value.long!),
+            artUri: Uri.parse(pictureUrl),
+          ),);
+
+        int indexVal = _advancedPlayer.currentIndex!+1;
+        playlist.insert(indexVal, source);
+        setUiElements();
+        notifyListeners();
+      }
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't play the selected song",
+        e,
+        st,
+        source: 'MusicController.playSong',
+        context: {
+          'songId': value.id,
+          'title': value.title,
+          'artist': value.composer,
+          'codec': value.codec,
+          'length': value.long,
+        },
+      );
     }
-    currentSource = getCurrentSong();
-    await playlistPlay();
+
+
+  }
+
+  void clearQueue(){
+    playlist.clear();
     setUiElements();
+    //  queue.clear();
+  }
+
+  playlistPlay()async{
+    try {
+      unawaited(_advancedPlayer.play().then<void>((_) {}, onError: (Object e, StackTrace st) {
+        _logPlaybackError(
+          "Couldn't start playlist playback",
+          e,
+          st,
+          source: 'MusicController.playlistPlay',
+        );
+      }));
+      await _updatePlaybackProgress();
+      isPlaying = _advancedPlayer.playing;
+      getQueue();
+      notifyListeners();
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't start playlist playback",
+        e,
+        st,
+        source: 'MusicController.playlistPlay',
+      );
+    }
+  }
+
+  durationParser(String long){
+    Duration duration;
+
+    if(long.contains(':')){
+      List<String> timeParts = long.split(':');
+      duration = Duration(minutes: int.parse(timeParts[0]), seconds: int.parse(timeParts[1]));
+    }else{
+      duration = Duration(seconds: int.parse(long));
+    }
+
+    return duration;
+  }
+
+  addPlaylistToQueue(List<StreamModel> listOfStreams, {int index = 0}) async{
+    StreamModel? streamBeingProcessed;
+    try {
+      clearQueue();
+      var documentsDar = await getApplicationDocumentsDirectory();
+      List<LockCachingAudioSource> sourceList = [];
+
+      if(accessToken == null){
+        await getToken();
+      }
+
+      for(var stream in listOfStreams){
+        streamBeingProcessed = stream;
+        String pictureUrl = stream.picture!;
+        String id = stream.id!;
+        String codec = stream.codec!;
+        //    String baseUrl = "$baseServerUrl/Audio/$id/stream";
+        String baseUrl = await getSongUrl(id);
+        //  String baseUrl = "$baseServerUrl/Items/$id/Download?api_key=$accessToken";
+
+
+      CacheHelper cacheHelper = CacheHelper();
+
+
+        LockCachingAudioSource source = LockCachingAudioSource(Uri.parse(baseUrl),
+          cacheFile: File(p.joinAll([documentsDar.path, 'panaudio/cache/', '$id.$codec'])),
+          tag: MediaItem(
+            // Specify a unique ID for each media item:
+            id: stream.id!,
+            // Metadata to display in the notification:
+            album: stream.composer ?? "Error",
+            title: stream.title ?? "Error",
+            extras: {
+              "favourite": stream.isFavourite,
+              "bitrate": stream.bitrate.toString(),
+              "bitdepth": stream.bitdepth.toString(),
+              "samplerate": stream.samplerate.toString(),
+              "codec": stream.codec,
+              "downloaded": stream.downloaded,
+              "pictureUrl": pictureUrl,
+            },
+
+          //  duration: Duration(seconds: int.parse(stream.long!)),
+            duration: durationParser(stream.long!),
+            artUri: await cacheHelper.getCachedImage(pictureUrl) ?? Uri.parse(pictureUrl)
+
+          ),);
+
+        sourceList.add(source);
+//duration: Duration(minutes: int.parse(timeParts[0]), seconds: int.parse(timeParts[1])),
+      }
+      playlist.addAll(sourceList);
+      unawaited(_advancedPlayer
+          .setAudioSources(playlist, initialIndex: index, initialPosition: Duration.zero)
+          .then<void>((_) {}, onError: (Object e, StackTrace st) {
+        _logPlaybackError(
+          "Couldn't load the playback queue",
+          e,
+          st,
+          source: 'MusicController.addPlaylistToQueue',
+          context: {
+            'songId': streamBeingProcessed?.id,
+            'title': streamBeingProcessed?.title,
+          },
+        );
+      }));
+
+      if(_isPlaying == false){
+        _isPlaying = !_isPlaying;
+        setUiElements();
+      }
+      currentSource = getCurrentSong();
+      await playlistPlay();
+      setUiElements();
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't start playing the selected songs",
+        e,
+        st,
+        source: 'MusicController.addPlaylistToQueue',
+        context: {
+          'songId': streamBeingProcessed?.id,
+          'title': streamBeingProcessed?.title,
+          'artist': streamBeingProcessed?.composer,
+          'requestedIndex': index,
+          'requestedCount': listOfStreams.length,
+        },
+      );
+    }
   }
 
   void shuffleQueue()async{
-    playlist.shuffle();
-    setUiElements();
+    try {
+      playlist.shuffle();
+      setUiElements();
+    } catch (e, st) {
+      _logPlaybackError(
+        "Couldn't shuffle the queue",
+        e,
+        st,
+        source: 'MusicController.shuffleQueue',
+      );
+    }
 
   }
 

@@ -1,5 +1,6 @@
 import 'package:get_it/get_it.dart';
 import 'package:jel_music/controllers/api_controller.dart';
+import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/hive/helpers/artists_hive_helper.dart';
 import 'package:jel_music/models/artist.dart';
 import 'package:get_storage/get_storage.dart';
@@ -16,6 +17,7 @@ class ArtistController {
     ArtistsHelper artistHelper = ArtistsHelper();
     //ApiController apiController = ApiController();
     var apiController = GetIt.instance<ApiController>();
+    LogHandler logger = LogHandler();
 
   clearList(){
   //  artistsList.clear();
@@ -28,9 +30,14 @@ class ArtistController {
       clearList();
       return _getArtistsFromBox(favourite);
      // return artistsList;
-    } catch (error) {
-      // Handle errors if needed
-       rethrow;
+    } catch (error, st) {
+      await logger.logError(
+        summary: "Couldn't load artists",
+        error: error,
+        stackTrace: st,
+        source: 'ArtistController.onInit',
+      );
+      rethrow;
     }
   }
 
