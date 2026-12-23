@@ -14,7 +14,7 @@ jobs:
       - name: Setup Java to compile Android project
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
 
       - name: Install and set Flutter version
