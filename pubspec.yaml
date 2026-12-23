@@ -19,8 +19,8 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.4.25+48
 
 environment:
-  flutter: 3.24.5
-  sdk: '>=3.3.0 <4.0.0'
+  flutter: '>=3.47.0'
+  sdk: '>=3.13.0 <4.0.0'
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -48,37 +48,36 @@ dependencies:
   hive_flutter: ^1.1.0
   adaptive_theme: ^3.7.2
   flutter_svg: ^2.0.16
-  path_provider: 2.1.4
+  path_provider: ^2.1.7
   get_it: ^7.7.0
   top_snackbar_flutter: ^3.1.0
   expandable_text: 2.3.0  
-  device_info_plus: ^10.1.2
+  device_info_plus: ^13.3.0
   quick_actions: ^1.0.7
   image_picker: ^1.1.2
-  mockito: ^5.4.4
   just_audio_windows: ^0.2.3
   fl_chart: ^0.69.2
   graphic: ^2.5.0
   intl: ^0.19.0
   stacked_page_view: ^1.1.2
   smooth_page_indicator: ^1.2.0+3
-  package_info_plus: ^8.1.2
+  package_info_plus: ^10.2.2
   just_audio_media_kit: ^2.1.0
-  media_kit_libs_linux: any
-  installed_apps: ^1.6.0
+  media_kit_libs_linux: ^1.2.1
   flutter_expandable_fab: ^2.5.2
   external_app_launcher: ^4.0.3
-  permission_handler: ^12.0.1
+  permission_handler: ^13.1.1
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.6
 
-  path: any
+  path: ^1.9.1
   page_swiper: ^1.0.4
-  share_plus: ^12.0.2
+  share_plus: ^13.3.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  mockito: ^5.4.4
   hive_generator: ^2.0.1
   build_runner: ^2.4.6
 

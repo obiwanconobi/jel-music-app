@@ -30,7 +30,7 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace "com.pansoft.jel_music"
-    compileSdk flutter.compileSdkVersion
+    compileSdk 37
     ndkVersion flutter.ndkVersion
 
     compileOptions {
