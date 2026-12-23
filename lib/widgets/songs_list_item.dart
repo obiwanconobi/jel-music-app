@@ -3,6 +3,7 @@ import 'package:get_it/get_it.dart';
 import 'package:jel_music/controllers/songs_list_item_controller.dart';
 import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/localisation.dart';
+import 'package:jel_music/models/playlists.dart';
 import 'package:jel_music/models/songs.dart';
 import 'package:jel_music/models/stream.dart';
 import 'package:jel_music/providers/music_controller_provider.dart';
@@ -15,10 +16,12 @@ class SongsListItem extends StatefulWidget {
     super.key,
     required this.songsList,
     required this.index,
+    this.playlists = const [],
   });
 
   final List<ModelSongs> songsList;
   final int index;
+  final List<Playlists> playlists;
 
   @override
   State<SongsListItem> createState() => _SongsListItemState();
@@ -37,34 +40,6 @@ class _SongsListItemState extends State<SongsListItem> {
 
     controller.onInit();
 
-    _loadPlaylists();
-
-  }
-
-
-  List<PopupMenuEntry<String>> playlistMenuItems = [];
-
-  _loadPlaylists()async{
-    try {
-      playlistMenuItems.clear();
-      var playlistsRaw = await controller.returnPlaylists();
-      List<PopupMenuEntry<String>> playlistMenus = [];
-      for(var playlist in playlistsRaw){
-        playlistMenus.add(PopupMenuItem(
-          value: playlist.id,
-          child: Text(playlist.name!, style: Theme.of(context).textTheme.bodyMedium),
-        ));
-      }
-      playlistMenuItems = playlistMenus;
-    } catch (e, st) {
-      await LogHandler().logError(
-        summary: "Couldn't load playlists for the song menu",
-        error: e,
-        stackTrace: st,
-        source: 'SongsListItem._loadPlaylists',
-      );
-    }
-
   }
 
   StreamModel returnStream(ModelSongs song){
@@ -73,7 +48,7 @@ class _SongsListItemState extends State<SongsListItem> {
 
   _addToPlaylist(String songId, String playlistId)async{
     var result = await controller.addSongToPlaylist(songId, playlistId);
-    if (result == true){
+    if (result == true && mounted){
       showTopSnackBar(
         Overlay.of(context),
         CustomSnackBar.success(
@@ -210,7 +185,16 @@ class _SongsListItemState extends State<SongsListItem> {
                           onSelected: (String value) {
                             _addToPlaylist(widget.songsList[widget.index].id!, value);
                           },
-                          itemBuilder: (context) => playlistMenuItems.toList(),
+                          itemBuilder: (context) => widget.playlists
+                              .where((playlist) => playlist.id != null && playlist.name != null)
+                              .map((playlist) => PopupMenuItem<String>(
+                                    value: playlist.id,
+                                    child: Text(
+                                      playlist.name!,
+                                      style: Theme.of(context).textTheme.bodyMedium,
+                                    ),
+                                  ))
+                              .toList(),
                         ),
                       ),
                       Container(

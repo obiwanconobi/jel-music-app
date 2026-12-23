@@ -13,6 +13,7 @@ import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/localisation.dart';
 import 'package:jel_music/hive/helpers/albums_hive_helper.dart';
 import 'package:jel_music/hive/helpers/songs_hive_helper.dart';
+import 'package:jel_music/models/playlists.dart';
 import 'package:jel_music/models/songs.dart';
 import 'package:jel_music/models/stream.dart';
 import 'package:jel_music/providers/music_controller_provider.dart';
@@ -54,7 +55,7 @@ class _SongsPageState extends State<SongsPage> {
   bool android = false;
   bool largeAlbumArt = false;
 
-  List<PopupMenuEntry<String>> playlistMenuItems = [];
+  List<Playlists> _playlists = [];
 
   StreamModel returnStream(ModelSongs song){
     return StreamModel(id: song.id, composer: song.artist, music: song.id, picture: song.albumPicture, title: song.title, long: song.length, isFavourite: song.favourite, downloaded: song.downloaded, codec: song.codec, bitdepth: song.bitdepth, bitrate: song.bitrate, samplerate: song.samplerate);
@@ -84,16 +85,11 @@ class _SongsPageState extends State<SongsPage> {
 
   _loadPlaylists()async{
     try {
-      playlistMenuItems.clear();
       var playlistsRaw = await controller.returnPlaylists();
-      List<PopupMenuEntry<String>> playlistMenus = [];
-        for(var playlist in playlistsRaw){
-            playlistMenus.add(PopupMenuItem(
-            value: playlist.id,
-            child: Text(playlist.name!, style: Theme.of(context).textTheme.bodyMedium),
-          ));
-        }
-        playlistMenuItems = playlistMenus;
+      if (!mounted) return;
+      setState(() {
+        _playlists = playlistsRaw;
+      });
     } catch (e, st) {
       await LogHandler().logError(
         summary: "Couldn't load playlists for the song menu",
@@ -103,10 +99,6 @@ class _SongsPageState extends State<SongsPage> {
       );
     }
     
-  }
-
-  _addToPlaylist(String songId, String playlistId)async{
-      await controller.addSongToPlaylist(songId, playlistId);
   }
 
  // _playSong(Songs song){
@@ -470,7 +462,7 @@ class _SongsPageState extends State<SongsPage> {
                               itemBuilder: (context, index) {
                                 return Padding(
                                   padding: EdgeInsets.symmetric(vertical: 8.sp),
-                                  child: SongsListItem(songsList: songsList, index: index),
+                                  child: SongsListItem(songsList: songsList, index: index, playlists: _playlists),
                                   );
                               },
                             ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -64,27 +65,21 @@ class PanaudioRepo{
     }
   }
 
-  scan()async{
-    baseServerUrl = GetStorage().read('serverUrl');
-    try {
-      String url = "$baseServerUrl/sync/all";
-      http.Response res = await http.get(Uri.parse(url));
-      if (res.statusCode == 200) {
-        return json.decode(res.body);
-      }
-      await logger.logError(
-        summary: "Couldn't start a library scan on PanAudio",
-        details: 'HTTP ${res.statusCode}',
-        source: 'PanaudioRepo.scan',
-      );
-    } catch (e, st) {
-      await logger.logError(
-        summary: "Couldn't start a library scan on PanAudio",
-        error: e,
-        stackTrace: st,
-        source: 'PanaudioRepo.scan',
-      );
-    }
+  Future<void> scan() async {
+    baseServerUrl = GetStorage().read('serverUrl') ?? "";
+    final uri = Uri.tryParse("$baseServerUrl/sync/all");
+    if (uri == null) return;
+
+    // Send-and-forget: PanAudio runs the scan asynchronously. Waiting for the
+    // response can end in a connection abort even though the scan succeeded.
+    final client = http.Client();
+    unawaited(
+      client
+          .get(uri)
+          .timeout(const Duration(seconds: 5))
+          .then<void>((_) {}, onError: (_) {})
+          .whenComplete(client.close),
+    );
   }
 
   getPlaybackArtists(DateTime inOldDate, DateTime inCurDate)async{
@@ -221,23 +216,23 @@ class PanaudioRepo{
   }
 
   getSongsDataRaw() async{
-    baseServerUrl = await GetStorage().read('serverUrl');
-   // var userId = await GetStorage().read('userId');
-  //  var uuid = await androidId.getDeviceId();
- //   String deviceId = "PanAudio_${uuid}";
-    try {
-/*      Map<String, String> requestHeaders = {
-        'Content-type': 'application/json',
-        'X-MediaBrowser-Token': accessToken,
-        'X-Emby-Authorization': 'MediaBrowser Client="Jellyfin Web",Device="Chrome",DeviceId="$deviceId",Version="10.8.13"'
-      };*/
-      String url = "$baseServerUrl/api/songs";
-      http.Response res = await http.get(Uri.parse(url));
-      if (res.statusCode == 200) {
-        return json.decode(res.body);
+    baseServerUrl = await GetStorage().read('serverUrl') ?? "";
+    final uri = Uri.parse("$baseServerUrl/api/songs");
+    const maxAttempts = 2;
+
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        http.Response res = await http.get(uri);
+        if (res.statusCode == 200) {
+          return json.decode(res.body);
+        }
+        if (attempt == maxAttempts) {
+          throw http.ClientException('HTTP ${res.statusCode} from $uri', uri);
+        }
+      } catch (e) {
+        if (attempt == maxAttempts) rethrow;
+        await Future.delayed(Duration(seconds: attempt));
       }
-    } catch (e) {
-      rethrow;
     }
   }
 

@@ -128,13 +128,17 @@ class AlbumController {
     setServerUrl();
     String serverType = GetStorage().read('ServerType') ?? "Jellyfin";
     if(serverType == "PanAudio" || serverType == "Subsonic")return [];
+    if (artistId == null || albumId == null) return [];
     await albumHelper.openBox();
     var album = albumHelper.returnAlbum(artistId!, albumId!);
+    if (album == null) return [];
     
-    var albumsRaw = await apiController.getSimilarItems(album!.id);
+    var albumsRaw = await apiController.getSimilarItems(album.id);
+    var items = albumsRaw?["Items"];
+    if (items is! List) return [];
     //Future<List<Album>> returnList;
     List<Album> albumsList = [];
-    for(var album in albumsRaw["Items"]){
+    for(var album in items){
           String albumId = album["Id"];
         //  Albums? albumGot = albumHelper.returnAlbum(artist, title);
       var imgUrl = "$baseServerUrl/Items/$albumId/Images/Primary?fillHeight=480&fillWidth=480&quality=96";

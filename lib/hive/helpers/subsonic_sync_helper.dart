@@ -13,9 +13,18 @@ class SubsonicSyncHelper implements ISyncHelper{
   ArtistsHelper artistsHelper = ArtistsHelper();
   SubsonicHandler subsonicHandler = SubsonicHandler();
   LogHandler logger = LogHandler();
+  bool _syncInProgress = false;
 
   @override
   runSync(bool check)async{
+    if (_syncInProgress) {
+      await logger.logInfo(
+        'Sync is already in progress; ignoring duplicate request',
+        source: 'SubsonicSyncHelper.runSync',
+      );
+      return;
+    }
+    _syncInProgress = true;
     try {
       await songsHelper.openBox();
       await albumsHelper.openBox();
@@ -48,6 +57,8 @@ class SubsonicSyncHelper implements ISyncHelper{
         stackTrace: st,
         source: 'SubsonicSyncHelper.runSync',
       );
+    } finally {
+      _syncInProgress = false;
     }
   }
 

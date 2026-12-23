@@ -87,11 +87,4 @@ class SongsListItemController{
       );
     }
   }
-
-
-
-  returnPlaylists()async{
-    var playlistsRaw =  await jellyfinHandler.returnPlaylists();
-    return playlistsRaw;
-  }
 }

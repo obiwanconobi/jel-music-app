@@ -18,19 +18,33 @@ class PanaudioSyncHelper implements ISyncHelper {
   AlbumsHelper albumsHelper = AlbumsHelper();
   String baseUrl = GetStorage().read('serverUrl') ?? "ERROR";
   LogHandler logger = LogHandler();
-
-
+  bool _syncInProgress = false;
 
 
   @override
-  runSync(bool check)async{
-   try {
-   // baseUrl = await GetStorage().read('serverUrl');
-    baseUrl = GetStorage().read('serverUrl') ?? "ERROR";
-    int count = 0;
-    List<Album> favAlbums = await panaudioHandler.returnFavouriteAlbums();
-    List<String> favArtists = await panaudioHandler.returnFavouriteArtists();
-    try{
+  runSync(bool check) async {
+    if (_syncInProgress) {
+      await logger.logInfo(
+        'PanAudio sync is already in progress; ignoring duplicate request',
+        source: 'PanaudioSyncHelper.runSync',
+      );
+      return;
+    }
+    _syncInProgress = true;
+    try {
+      await _runSync();
+    } finally {
+      _syncInProgress = false;
+    }
+  }
+
+  Future<void> _runSync() async {
+    try {
+      // baseUrl = await GetStorage().read('serverUrl');
+      baseUrl = GetStorage().read('serverUrl') ?? "ERROR";
+      int count = 0;
+      List<Album> favAlbums = await panaudioHandler.returnFavouriteAlbums();
+      List<String> favArtists = await panaudioHandler.returnFavouriteArtists();
       await songsHelper.openBox();
       var songs = await panaudioHandler.returnSongs();
       for(var song in songs){
@@ -107,14 +121,11 @@ class PanaudioSyncHelper implements ISyncHelper {
           }
         }
       }
-    }catch(e, st){
-      await logger.logError(
-        summary: "Couldn't sync the music library with PanAudio",
-        error: e,
-        stackTrace: st,
+      await logger.logInfo(
+        'PanAudio sync complete',
         source: 'PanaudioSyncHelper.runSync',
+        context: {'songsUpdated': count},
       );
-    }
     } catch (e, st) {
       await logger.logError(
         summary: "Couldn't sync the music library with PanAudio",

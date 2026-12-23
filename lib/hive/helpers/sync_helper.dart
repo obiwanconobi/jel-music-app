@@ -19,11 +19,21 @@ class SyncHelper implements ISyncHelper {
   late IHandler jellyfinHandler;
   Conversions conversions = Conversions();
   LogHandler logger = LogHandler();
+  bool _syncInProgress = false;
 
   @override
   runSync(bool check)async{
-    String serverType = GetStorage().read('ServerType') ?? "Jellyfin";
+    if (_syncInProgress) {
+      await logger.logInfo(
+        'Sync is already in progress; ignoring duplicate request',
+        source: 'SyncHelper.runSync',
+      );
+      return;
+    }
+    _syncInProgress = true;
+    String serverType = "Jellyfin";
     try {
+    serverType = GetStorage().read('ServerType') ?? "Jellyfin";
     String baseServerUrl = GetStorage().read('serverUrl') ?? "ERROR";
     jellyfinHandler = GetIt.instance<IHandler>(instanceName: serverType);
 
@@ -146,6 +156,8 @@ class SyncHelper implements ISyncHelper {
         source: 'SyncHelper.runSync',
         context: {'serverType': serverType},
       );
+    } finally {
+      _syncInProgress = false;
     }
 
   }

@@ -45,14 +45,20 @@ class ArtistController {
 
   //returns similar artists from Jellyfin api
   Future<List<Artists>> returnSimilar()async{
+    String serverType = GetStorage().read('ServerType') ?? "Jellyfin";
+    if (serverType != "Jellyfin") return [];
     baseServerUrl = GetStorage().read('serverUrl');
     await artistHelper.openBox();
+    if (artistId == null) return [];
     var artistFromBox = artistHelper.returnArtist(artistId!);
+    if (artistFromBox == null) return [];
 
-    var artistRaw = await apiController.getSimilarItems(artistFromBox!.id);
+    var artistRaw = await apiController.getSimilarItems(artistFromBox.id);
+    var items = artistRaw?["Items"];
+    if (items is! List) return [];
     List<Artists> artistsList = [];
 
-    for(var artist in artistRaw["Items"]){
+    for(var artist in items){
 
           String artistId = artist["Id"];
           var pictureUrl = "$baseServerUrl/Items/$artistId/Images/Primary?fillHeight=480&fillWidth=480&quality=96";
