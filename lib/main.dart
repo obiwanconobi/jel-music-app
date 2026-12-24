@@ -30,6 +30,7 @@ import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/handlers/panaudio_handler.dart';
 import 'package:jel_music/handlers/subsonic_handler.dart';
 import 'package:jel_music/helpers/app_translations.dart';
+import 'package:jel_music/helpers/mappers.dart';
 import 'package:jel_music/helpers/notification_permission_helper.dart';
 import 'package:jel_music/hive/classes/albums.dart';
 import 'package:jel_music/hive/classes/artists.dart';
@@ -44,6 +45,8 @@ import 'package:jel_music/providers/music_controller_provider.dart';
 import 'package:jel_music/repos/jellyfin_repo.dart';
 import 'package:jel_music/repos/panaudio_repo.dart';
 import 'package:jel_music/repos/subsonic_repo.dart';
+import 'package:jel_music/services/playback_stats_service.dart';
+import 'package:jel_music/services/playback_stats_source.dart';
 import 'package:jel_music/themes/dark_theme.dart';
 import 'package:jel_music/themes/light_theme.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
@@ -147,6 +150,20 @@ Future<void> main() async{
   GetIt.I.registerSingleton<IHandler>(
     SubsonicHandler(),
     instanceName: 'Subsonic',
+  );
+
+  final mappers = Mappers();
+  final PlaybackStatsSource statsSource = serverType == 'PanAudio'
+      ? PanAudioStatsSource(
+          GetIt.I<PanaudioRepo>(),
+          artistArtUriBuilder: mappers.getArtistImageUrl,
+        )
+      : JellyfinStatsSource(
+          GetIt.I<IHandler>(instanceName: serverType),
+          artistArtUriBuilder: mappers.getArtistImageUrl,
+        );
+  GetIt.I.registerSingleton<PlaybackStatsService>(
+    PlaybackStatsService(source: statsSource, clock: DateTime.now),
   );
 
   //Handlers

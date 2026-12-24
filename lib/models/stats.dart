@@ -171,6 +171,8 @@ class StatsDayEvent {
   });
 
   bool get skipped => seconds < 30;
+  String? get album => song?.album;
+  String? get artist => song?.artist;
 }
 
 class StatsSummary {
