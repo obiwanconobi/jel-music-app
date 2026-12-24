@@ -77,7 +77,14 @@ class _StatsPageState extends State<StatsPage> {
         onOpenAlbum: (_) {},
       );
     }else if(index == 2){
-      return const PlaybackByArtistChart();
+      return PlaybackByArtistChart(
+        artists: const [],
+        loading: false,
+        error: null,
+        unsupported: false,
+        onRetry: () {},
+        onTapArtist: (_) {},
+      );
     }else{
       return const PlaybackDaysChart();
 

@@ -1,227 +1,292 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:get_it/get_it.dart';
-import 'package:intl/intl.dart';
-import 'package:jel_music/controllers/playback_artists_controller.dart';
-import 'package:jel_music/helpers/localisation.dart';
-import 'package:jel_music/models/playback_artists.dart';
-import 'package:sizer/sizer.dart';
+import 'package:jel_music/helpers/stats_aggregations.dart';
+import 'package:jel_music/helpers/stats_formatting.dart';
+import 'package:jel_music/models/stats.dart';
+import 'package:jel_music/widgets/stats_state_views.dart';
 
-import 'album_page.dart';
+class PlaybackByArtistChart extends StatelessWidget {
+  const PlaybackByArtistChart({
+    super.key,
+    required this.artists,
+    required this.loading,
+    required this.error,
+    required this.unsupported,
+    required this.onRetry,
+    required this.onTapArtist,
+  });
 
-class PlaybackByArtistChart extends StatefulWidget {
-  const PlaybackByArtistChart({super.key});
+  final List<StatsArtistRow> artists;
+  final bool loading;
+  final String? error;
+  final bool unsupported;
+  final VoidCallback onRetry;
+  final ValueChanged<StatsArtistRow> onTapArtist;
 
-  @override
-  State<PlaybackByArtistChart> createState() => _PlaybackByArtistChartState();
-}
-
-class _PlaybackByArtistChartState extends State<PlaybackByArtistChart> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  int touchedIndex = -1;
-  var playbackArtistController = GetIt.instance<PlaybackArtistsController>();
-  late Future<List<PlaybackArtists>> playbackArtistsFuture;
-  List<PlaybackArtists> playbackArtists = [];
-  int currentMonth = 1;
-  List<PieChartSectionData> sections = [];
-  String title = "";
-  String dateTitle = "";
-  List<Color> colours = [
-    const Color.fromRGBO(204, 223, 32, 1),
-    const Color.fromRGBO(14, 63, 92, 1),
-    const Color.fromRGBO(104, 23, 132, 1),
-    const Color.fromRGBO(44, 23, 232, 1),
-    const Color.fromRGBO(204, 23, 32, 1),
-    const Color.fromRGBO(36, 107, 239, 1.0),
-    const Color.fromRGBO(169, 74, 255, 1.0),
-    const Color.fromRGBO(23, 255, 236, 1.0),
-    const Color.fromRGBO(123, 107, 255, 1.0),
+  static const _topCount = 5;
+  static const _sliceColors = <Color>[
+    Color.fromRGBO(204, 223, 32, 1),
+    Color.fromRGBO(14, 63, 92, 1),
+    Color.fromRGBO(104, 23, 132, 1),
+    Color.fromRGBO(44, 23, 232, 1),
+    Color.fromRGBO(204, 23, 32, 1),
   ];
+  static const _otherColor = Color.fromRGBO(123, 107, 255, 1.0);
 
-  @override
-  void initState() {
-    super.initState();
-    dateTitle = DateFormat('MMMM').format(DateTime(DateTime.now().year, DateTime.now().month - (playbackArtistController.currentMonth ?? 0)));
-
-    playbackArtistController.currentMonth = 0;
-    playbackArtistsFuture = playbackArtistController.onInit();
-    _controller = AnimationController(vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  previousMonth(){
-    playbackArtistController.currentMonth = (playbackArtistController.currentMonth ?? 0) -1;
-    setState(() {
-      playbackArtistsFuture = playbackArtistController.onInit();
-      dateTitle = DateFormat('MMMM').format(DateTime(DateTime.now().year, DateTime.now().month + (playbackArtistController.currentMonth ?? 0)));
+  List<StatsArtistRow> _sortedArtists() {
+    final indexed = artists.asMap().entries.toList();
+    indexed.sort((a, b) {
+      final bySeconds = b.value.totalSeconds.compareTo(a.value.totalSeconds);
+      if (bySeconds != 0) return bySeconds;
+      return a.key.compareTo(b.key);
     });
-
+    return [for (final entry in indexed) entry.value];
   }
-  nextMonth(){
-    playbackArtistController.currentMonth =(playbackArtistController.currentMonth ?? 0) + 1;
-    setState(() {
-      playbackArtistsFuture = playbackArtistController.onInit();
-      dateTitle = DateFormat('MMMM').format(DateTime(DateTime.now().year, DateTime.now().month + (playbackArtistController.currentMonth ?? 0)));
-    });
-  }
-
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              IconButton(onPressed:previousMonth, icon: Icon(Icons.arrow_back_ios_rounded, color: Theme.of(context).colorScheme.secondary, size:30),),
-              Text(dateTitle),
-              IconButton(  onPressed: nextMonth, icon: Icon(Icons.arrow_forward_ios_rounded, color: Theme.of(context).colorScheme.secondary, size:30),),
-            ]),
-        FutureBuilder(
-            key: ValueKey(currentMonth),
-            future: playbackArtistsFuture,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(
-                  //child: CircularProgressIndicator(),
-                );
-              } else if (snapshot.hasError) {
-                return Center(
-                  child: Text('Error: ${snapshot.error}'),
-                );
-              } else if (!snapshot.hasData || snapshot.data!.isEmpty ||
-                  snapshot.data!.length < 7) {
-                return Center(
-                  child: Text('no_data_error'.localise()),
-                );
-              } else {
-                playbackArtists = snapshot.data!;
-                sections = getSections();
-                return Column(
-                  children: [
-                    Text('fav_artists_title'.localise(), style: Theme.of(context).textTheme.bodyLarge),
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(0, 20.w, 0, 0),
-                      child: Container(
-                        height: 50.w,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [PieChart(
-                              PieChartData(
-                                  centerSpaceRadius: 30.w,
-                                  startDegreeOffset: 0,
-                                  sections: sections,
-                                  pieTouchData: PieTouchData(
-                                      touchCallback: (FlTouchEvent event, PieTouchResponse? pieTouchResponse)
-                                      {
-                                        setState(() {
-                                          if (!event.isInterestedForInteractions ||
-                                              pieTouchResponse == null ||
-                                              pieTouchResponse.touchedSection == null) {
-                                            touchedIndex = -1;
-                                            return;
-                                          }
-                                          touchedIndex = pieTouchResponse
-                                              .touchedSection!.touchedSectionIndex;
-                                            if(touchedIndex != -1){
-                                              title = sections[touchedIndex].title;
-                                            }
+    if (error != null) {
+      return _stateScroll(
+        StatsErrorView(message: error!, onRetry: onRetry),
+      );
+    }
+    if (loading) {
+      return _stateScroll(const StatsLoadingView());
+    }
+    if (unsupported) {
+      return _stateScroll(
+        const StatsEmptyView(
+          message: 'Artist playback stats are not available for this server.',
+        ),
+      );
+    }
 
+    final slices = buildArtistSlices(artists, topCount: _topCount);
+    if (slices.isEmpty) {
+      return _stateScroll(
+        const StatsEmptyView(
+          message: 'No artist listening data for this range.',
+        ),
+      );
+    }
 
-                                        });
-                                      }),
-                              )
-                          ),
-                            SizedBox(
-                              width: 40.w,
-                                child: Text(title, style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.visible, maxLines: 2,)),
-                          ]
-                        )),
+    final sorted = _sortedArtists();
+    final totalSeconds = sorted.fold<int>(
+      0,
+      (sum, artist) => sum + artist.totalSeconds,
+    );
+    final others = slices.where((slice) => slice.isOther).toList();
+
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 220,
+            child: PieChart(
+              PieChartData(
+                centerSpaceRadius: 60,
+                sectionsSpace: 2,
+                startDegreeOffset: -90,
+                sections: [
+                  for (var i = 0; i < slices.length; i++)
+                    PieChartSectionData(
+                      value: slices[i].totalSeconds.toDouble(),
+                      color: slices[i].isOther
+                          ? _otherColor
+                          : _sliceColors[i % _sliceColors.length],
+                      title: '${slices[i].label} '
+                          '${formatStatsPercent(slices[i].percent)}',
+                      showTitle: false,
                     ),
-                    Padding(
-                      padding:  EdgeInsets.fromLTRB(0, 15.w, 0, 0),
-                      child: SizedBox(
-                        height: 30.h,
-                        child: ListView.builder(
-                        // gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 5, mainAxisExtent: 26.h),
-                        itemCount: playbackArtists.length,
-                        shrinkWrap: true,
-                        physics: const RangeMaintainingScrollPhysics(),
-                        itemBuilder: (context, index) {
-                          return InkWell(
-                            onTap:() => {
-                                Navigator.push(context,
-                                  MaterialPageRoute(builder: (context) => AlbumPage(artistId: playbackArtists[index].artistName!)),
-                                )},
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(5, 0, 5, 0),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        width: 20,
-                                        height: 20,
-                                        decoration: BoxDecoration(
-                                          color: ((index < 8) ? colours[index] : colours[8]) ,  // Change this to any color you want
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      Padding(
-                                        padding: const EdgeInsets.fromLTRB(10, 0, 0, 0),
-                                        child: Text(playbackArtists[index].artistName!),
-                                      ),
-                                    ],
-                                  ),
-
-                                  Row(
-                                    children: [
-                                      Text("${((playbackArtists[index].totalSeconds ?? 0)/60).round()} mins"),
-                                      const Text(" - "),
-                                      Text("${playbackArtists[index].playCount} plays"),
-                                    ],
-                                  ),
-                                  const Divider(height: 2,)
-                                ],
-                              ),
-                            ),
-                          );
-                        }
-                        ),
-                      ),
-                    )
-                  ],
-
-                );
-              }
-            }),
-      ],
+                ],
+              ),
+            ),
+          ),
+          if (others.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const _ColorDot(color: _otherColor),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Others',
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${formatStatsDuration(others.first.totalSeconds)} · '
+                    '${formatStatsPercent(others.first.percent)}',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 8),
+          for (var i = 0; i < sorted.length; i++)
+            _ArtistRow(
+              artist: sorted[i],
+              color: i < _topCount
+                  ? _sliceColors[i % _sliceColors.length]
+                  : _otherColor,
+              sharePercent: totalSeconds <= 0
+                  ? 0
+                  : sorted[i].totalSeconds / totalSeconds * 100,
+              onTap: () => onTapArtist(sorted[i]),
+            ),
+        ],
+      ),
     );
   }
 
-  List<PieChartSectionData> getSections(){
-    List<PieChartSectionData> list = [];
-    int totalSecondsSum = playbackArtists.fold(0, (sum, artist) => sum + (artist.totalSeconds ?? 0));
-    int count = 0;
-    for(var artist in playbackArtists){
-      if(count > 7){
-        var restOfArtists = playbackArtists.sublist(7, playbackArtists.length);
-        int restSum = restOfArtists.fold(0, (sum, artist) => sum + (artist.totalSeconds ?? 0));
-        var restTot = (restSum / totalSecondsSum)*100;
-        list.add(PieChartSectionData(title: "Others - ${restTot.round()}%", color: colours[count], showTitle: false ,titlePositionPercentageOffset: 0.8,value: restTot.truncateToDouble()));
-        return list;
-      }
-      var percent = (artist.totalSeconds! / totalSecondsSum)*100;
-      list.add(PieChartSectionData(title: "${artist.artistName} - ${percent.round()}%", color: colours[count], showTitle: false,titlePositionPercentageOffset: 0.8, value: percent.truncateToDouble()));
-      count++;
-    }
-      return list;
+  Widget _stateScroll(Widget child) {
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 20),
+      itemCount: 1,
+      itemBuilder: (context, index) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32),
+        child: child,
+      ),
+    );
   }
+}
 
+class _ColorDot extends StatelessWidget {
+  const _ColorDot({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+}
+
+class _ArtistRow extends StatelessWidget {
+  const _ArtistRow({
+    required this.artist,
+    required this.color,
+    required this.sharePercent,
+    required this.onTap,
+  });
+
+  final StatsArtistRow artist;
+  final Color color;
+  final double sharePercent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final trimmedName = artist.artistName.trim();
+    final name = trimmedName.isNotEmpty ? trimmedName : 'Unknown artist';
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            _ColorDot(color: color),
+            const SizedBox(width: 10),
+            _ArtistArt(url: artist.artUri),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                name,
+                style: theme.textTheme.bodyMedium,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  formatStatsDuration(artist.totalSeconds),
+                  style: theme.textTheme.labelMedium,
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${artist.plays} plays',
+                      style: theme.textTheme.labelSmall,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      formatStatsPercent(sharePercent),
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ArtistArt extends StatelessWidget {
+  const _ArtistArt({this.url});
+
+  final String? url;
+
+  @override
+  Widget build(BuildContext context) {
+    final imageUrl = url?.trim() ?? '';
+    if (imageUrl.isEmpty) {
+      return const _ArtistArtPlaceholder();
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: CachedNetworkImage(
+        imageUrl: imageUrl,
+        width: 40,
+        height: 40,
+        fit: BoxFit.cover,
+        memCacheHeight: 120,
+        memCacheWidth: 120,
+        placeholder: (context, url) => const _ArtistArtPlaceholder(),
+        errorWidget: (context, url, error) => const _ArtistArtPlaceholder(),
+      ),
+    );
+  }
+}
+
+class _ArtistArtPlaceholder extends StatelessWidget {
+  const _ArtistArtPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.secondaryContainer,
+        shape: BoxShape.circle,
+      ),
+      child: Icon(
+        Icons.person_rounded,
+        size: 20,
+        color: theme.colorScheme.onSecondaryContainer,
+      ),
+    );
+  }
 }
