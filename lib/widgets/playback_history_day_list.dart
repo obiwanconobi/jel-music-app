@@ -1,110 +1,341 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:get_it/get_it.dart';
-import 'package:jel_music/controllers/playback_history_day_list_controller.dart';
-import 'package:jel_music/models/playback_history.dart';
-import 'package:jel_music/widgets/individual_song.dart';
-import 'package:sizer/sizer.dart';
+import 'package:intl/intl.dart';
+import 'package:jel_music/helpers/stats_formatting.dart';
+import 'package:jel_music/models/stats.dart';
+import 'package:jel_music/widgets/stats_state_views.dart';
 
-class PlaybackHistoryDayList extends StatefulWidget  {
-  const PlaybackHistoryDayList({super.key, required this.day});
+class PlaybackHistoryDayList extends StatelessWidget {
+  const PlaybackHistoryDayList({
+    super.key,
+    required this.focusedDay,
+    required this.events,
+    required this.loading,
+    required this.error,
+    required this.canGoNext,
+    required this.onPreviousDay,
+    required this.onNextDay,
+    required this.onToday,
+    required this.onPickDay,
+    required this.onRetry,
+    required this.onTapEvent,
+  });
 
-  final DateTime day;
+  final DateTime focusedDay;
+  final List<StatsDayEvent> events;
+  final bool loading;
+  final String? error;
+  final bool canGoNext;
+  final VoidCallback onPreviousDay;
+  final VoidCallback onNextDay;
+  final VoidCallback onToday;
+  final ValueChanged<DateTime> onPickDay;
+  final VoidCallback onRetry;
+  final ValueChanged<StatsDayEvent> onTapEvent;
 
-  @override
-  State<PlaybackHistoryDayList> createState() => _PlaybackHistoryDayListState();
-}
+  Future<void> _pickDate(BuildContext context) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final firstDate = DateTime(2000, 1, 1);
+    var initialDate = DateTime(
+      focusedDay.year,
+      focusedDay.month,
+      focusedDay.day,
+    );
+    if (initialDate.isBefore(firstDate)) initialDate = firstDate;
+    if (initialDate.isAfter(today)) initialDate = today;
 
-class _PlaybackHistoryDayListState extends State<PlaybackHistoryDayList> {
-  late final ScrollController _scrollController;
-  var controller = GetIt.instance<PlaybackHistoryDayListController>();
-  late Future<List<PlaybackHistory>> historyFuture;
-  List<PlaybackHistory> history = [];
-  DateTime? dayVal;
-  @override
-  void initState() {
-    super.initState();
-    _scrollController = ScrollController();
-    history.clear();
-    dayVal = widget.day;
-    controller.day = widget.day;
-    historyFuture = controller.onInit();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: today,
+    );
+    if (picked != null) {
+      onPickDay(picked);
+    }
   }
-
-  previousDay(){
-    controller.day = controller.day!.add(const Duration(days:-1));
-    setterState();
-  }
-
-  nextDay(){
-    controller.day = controller.day!.add(const Duration(days:1));
-    setterState();
-  }
-
-  setterState(){
-    setState(() {
-      historyFuture = controller.onInit();
-      dayVal = controller.day;
-    });
-  }
-
 
   @override
   Widget build(BuildContext context) {
-    return
-      SingleChildScrollView(
-        controller: _scrollController,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+    const headerCount = 2;
+    final bodyCount = loading || error != null || events.isEmpty
+        ? 1
+        : events.length;
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 20),
+      itemCount: headerCount + bodyCount,
+      itemBuilder: (context, index) {
+        if (index == 0) return _buildHeader(context);
+        if (index == 1) return _buildSummary(context);
+
+        if (error != null) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            child: StatsErrorView(message: error!, onRetry: onRetry),
+          );
+        }
+        if (loading) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 32),
+            child: StatsLoadingView(),
+          );
+        }
+        if (events.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 32),
+            child: StatsEmptyView(message: 'No playback history for this day.'),
+          );
+        }
+
+        final event = events[index - headerCount];
+        return _EventRow(event: event, onTap: () => onTapEvent(event));
+      },
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Previous day',
+            onPressed: onPreviousDay,
+            icon: const Icon(Icons.chevron_left),
+          ),
+          Expanded(
+            child: Text(
+              DateFormat('EEE, MMM d, yyyy').format(focusedDay),
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Next day',
+            onPressed: canGoNext ? onNextDay : null,
+            icon: const Icon(Icons.chevron_right),
+          ),
+          IconButton(
+            tooltip: 'Pick date',
+            onPressed: () => _pickDate(context),
+            icon: const Icon(Icons.calendar_today_rounded),
+          ),
+          TextButton(onPressed: onToday, child: const Text('Today')),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummary(BuildContext context) {
+    final theme = Theme.of(context);
+    final totalSeconds = events.fold<int>(
+      0,
+      (sum, event) => sum + event.seconds,
+    );
+    final skippedCount = events.where((event) => event.skipped).length;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _SummaryMetric(
+                  label: 'Total time',
+                  value: formatStatsDuration(totalSeconds),
+                  theme: theme,
+                ),
+              ),
+              Expanded(
+                child: _SummaryMetric(
+                  label: 'Plays',
+                  value: '${events.length}',
+                  theme: theme,
+                ),
+              ),
+              Expanded(
+                child: _SummaryMetric(
+                  label: 'Skipped plays',
+                  value: '$skippedCount',
+                  theme: theme,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryMetric extends StatelessWidget {
+  const _SummaryMetric({
+    required this.label,
+    required this.value,
+    required this.theme,
+  });
+
+  final String label;
+  final String value;
+  final ThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: theme.textTheme.labelSmall),
+        const SizedBox(height: 4),
+        Text(value, style: theme.textTheme.bodyLarge),
+      ],
+    );
+  }
+}
+
+class _EventRow extends StatelessWidget {
+  const _EventRow({required this.event, required this.onTap});
+
+  final StatsDayEvent event;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final song = event.song;
+    final title = (song?.title?.trim().isNotEmpty ?? false)
+        ? song!.title!.trim()
+        : event.songId;
+    final artist = song?.artist?.trim() ?? '';
+    final album = song?.album?.trim() ?? '';
+    final subtitle =
+        [artist, album].where((part) => part.isNotEmpty).join(' • ');
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
           children: [
-            Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            SizedBox(
+              width: 44,
+              child: Text(
+                DateFormat('HH:mm').format(event.playbackStart),
+                style: theme.textTheme.labelSmall,
+              ),
+            ),
+            _AlbumArt(url: song?.albumPicture),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  IconButton(onPressed:previousDay, icon: Icon(Icons.arrow_back_ios_rounded, color: Theme.of(context).colorScheme.secondary, size:30),),
-                  Text("${dayVal!.day}/${dayVal!.month}"),
-                  IconButton(  onPressed: nextDay, icon: Icon(Icons.arrow_forward_ios_rounded, color: Theme.of(context).colorScheme.secondary, size:30),),
-                ]),
-            FutureBuilder<List<PlaybackHistory>>(
-              future: historyFuture,
-              builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
-                //child: CircularProgressIndicator(),
-              );
-            } else if (snapshot.hasError) {
-              return Center(
-                child: Text('Error: ${snapshot.error}'),
-              );
-            } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-              return const Center(
-                child: Text('No data available.'),
-              );
-            } else {
-              history = snapshot.data!;
-              return Flexible(
-                fit: FlexFit.loose,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(0, 0, 0, 20),
-                  child: SizedBox(
-                    height: 90.h,
-                    child: GridView.builder(
-                        //shrinkWrap: true,
-                       gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(mainAxisSpacing: 0, mainAxisExtent: 12.h, maxCrossAxisExtent:100.w),
-                        itemCount: history.length,
-                        physics: const RangeMaintainingScrollPhysics(),
-                        itemBuilder: (context, index) {
-                          return Padding(
-                            padding: EdgeInsets.fromLTRB(2.w, 0, 2.w, 0),
-                            child:  IndividualSong(songId: history[index].SongId!, playbackDate: history[index].PlaybackStart!,),
-                          );
-                      }
+                  Text(
+                    title,
+                    style: theme.textTheme.bodyMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (subtitle.isNotEmpty)
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  formatClockDuration(event.seconds),
+                  style: theme.textTheme.labelMedium,
+                ),
+                if (event.skipped) ...[
+                  const SizedBox(height: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'Skipped',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSecondaryContainer,
+                      ),
                     ),
                   ),
-                ),
-              );
-            }
-            }),
+                ],
+              ],
+            ),
           ],
         ),
-      );
+      ),
+    );
+  }
+}
+
+class _AlbumArt extends StatelessWidget {
+  const _AlbumArt({this.url});
+
+  final String? url;
+
+  @override
+  Widget build(BuildContext context) {
+    final imageUrl = url?.trim() ?? '';
+    if (imageUrl.isEmpty) {
+      return const _AlbumArtPlaceholder();
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: CachedNetworkImage(
+        imageUrl: imageUrl,
+        width: 44,
+        height: 44,
+        fit: BoxFit.cover,
+        memCacheHeight: 150,
+        memCacheWidth: 150,
+        placeholder: (context, url) => const _AlbumArtPlaceholder(),
+        errorWidget: (context, url, error) => const _AlbumArtPlaceholder(),
+      ),
+    );
+  }
+}
+
+class _AlbumArtPlaceholder extends StatelessWidget {
+  const _AlbumArtPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Icon(
+        Icons.music_note_rounded,
+        size: 22,
+        color: theme.colorScheme.onSecondaryContainer,
+      ),
+    );
   }
 }

@@ -53,7 +53,19 @@ class _StatsPageState extends State<StatsPage> {
 
   Widget returnWidget(int index){
     if(index == 0){
-      return PlaybackHistoryDayList(day: DateTime.now());
+      return PlaybackHistoryDayList(
+        focusedDay: DateTime.now(),
+        events: const [],
+        loading: false,
+        error: null,
+        canGoNext: false,
+        onPreviousDay: () {},
+        onNextDay: () {},
+        onToday: () {},
+        onPickDay: (_) {},
+        onRetry: () {},
+        onTapEvent: (_) {},
+      );
     }else if(index == 1){
       return const PlaybackSongsMonthly();
     }else if(index == 2){
