@@ -2,14 +2,12 @@ import 'package:adaptive_theme/adaptive_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:get_storage/get_storage.dart';
-import 'package:jel_music/controllers/PlaybackByDaysController.dart';
 import 'package:jel_music/controllers/album_controller.dart';
 import 'package:jel_music/controllers/all_albums_controller.dart';
 import 'package:jel_music/controllers/all_songs_controller.dart';
 import 'package:jel_music/controllers/api_controller.dart';
 import 'package:jel_music/controllers/artist_controller.dart';
 import 'package:jel_music/controllers/download_controller.dart';
-import 'package:jel_music/controllers/individual_song_controller.dart';
 import 'package:jel_music/controllers/latest_albums_controller.dart';
 import 'package:jel_music/controllers/liked_controller.dart';
 import 'package:jel_music/controllers/log_box_controller.dart';
@@ -17,9 +15,6 @@ import 'package:jel_music/controllers/lyrics_page_controller.dart';
 import 'package:jel_music/controllers/music_controller.dart';
 import 'package:jel_music/controllers/most_played_songs_artist_controller.dart';
 import 'package:jel_music/controllers/most_played_songs_controller.dart';
-import 'package:jel_music/controllers/playback_artists_controller.dart';
-import 'package:jel_music/controllers/playback_history_day_list_controller.dart';
-import 'package:jel_music/controllers/playback_songs_monthly_controller.dart';
 import 'package:jel_music/controllers/playlist_controller.dart';
 import 'package:jel_music/controllers/playlists_controller.dart';
 import 'package:jel_music/controllers/songs_controller.dart';
@@ -182,13 +177,8 @@ Future<void> main() async{
   GetIt.I.registerSingleton<PlaylistController>(PlaylistController());
   GetIt.I.registerSingleton<MostPlayedSongsController>(MostPlayedSongsController());
   GetIt.I.registerSingleton<MostPlayedSongsArtistController>(MostPlayedSongsArtistController());
-  GetIt.I.registerSingleton<PlaybackByDaysController>(PlaybackByDaysController());
-  GetIt.I.registerSingleton<PlaybackArtistsController>(PlaybackArtistsController());
   GetIt.I.registerSingleton<SongsListItemController>(SongsListItemController());
-  GetIt.I.registerSingleton<PlaybackHistoryDayListController>(PlaybackHistoryDayListController());
-  GetIt.I.registerSingleton<IndividualSongController>(IndividualSongController());
   GetIt.I.registerSingleton<LyricsPageController>(LyricsPageController());
-  GetIt.I.registerSingleton<PlaybackSongsMonthlyController>(PlaybackSongsMonthlyController());
 
 if(Platform.isAndroid){
   try {
