@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jel_music/controllers/stats_controller.dart';
+import 'package:jel_music/helpers/stats_messages.dart';
 import 'package:jel_music/models/songs.dart';
 import 'package:jel_music/models/stats.dart';
 import 'package:jel_music/services/playback_stats_service.dart';
@@ -593,6 +594,131 @@ void main() {
         expect(harness.controller.loadingDay, isFalse);
       },
     );
+
+    test(
+      'refresh overlapping an initial day load clears loadingDay and keeps refresh data',
+      () async {
+        final harness = _Harness();
+        addTearDown(harness.controller.dispose);
+        seedSource(harness.source);
+        final initDayCompleter = Completer<List<PlaybackDayEvent>>();
+        final refreshDayCompleter = Completer<List<PlaybackDayEvent>>();
+        var dayCall = 0;
+        harness.source.onFetchDay = (day) {
+          dayCall++;
+          return dayCall == 1
+              ? initDayCompleter.future
+              : refreshDayCompleter.future;
+        };
+
+        final initFuture = harness.controller.init();
+        await Future<void>.delayed(Duration.zero);
+        expect(harness.controller.loadingDay, isTrue);
+
+        final refreshFuture = harness.controller.refresh();
+        await Future<void>.delayed(Duration.zero);
+
+        refreshDayCompleter.complete([
+          PlaybackDayEvent(
+            songId: 's2',
+            playbackStart: DateTime(2026, 12, 24, 12),
+            seconds: 60,
+          ),
+        ]);
+        await refreshFuture;
+        expect(harness.controller.refreshing, isFalse);
+        expect(harness.controller.loadingDay, isFalse);
+        expect(harness.controller.dayEvents!.single.songId, 's2');
+
+        initDayCompleter.complete([
+          PlaybackDayEvent(
+            songId: 's1',
+            playbackStart: DateTime(2026, 12, 24, 8),
+            seconds: 30,
+          ),
+        ]);
+        await initFuture;
+        expect(harness.controller.loadingDay, isFalse);
+        expect(harness.controller.dayEvents!.single.songId, 's2');
+      },
+    );
+
+    test(
+      'refresh overlapping a pending selectDay load clears loadingDay',
+      () async {
+        final harness = _Harness();
+        addTearDown(harness.controller.dispose);
+        seedSource(harness.source);
+        await harness.controller.init();
+
+        final dayCompleter = Completer<List<PlaybackDayEvent>>();
+        final refreshDayCompleter = Completer<List<PlaybackDayEvent>>();
+        var dayCall = 0;
+        harness.source.onFetchDay = (day) {
+          dayCall++;
+          return dayCall == 1
+              ? dayCompleter.future
+              : refreshDayCompleter.future;
+        };
+
+        final selectFuture = harness.controller.selectDay(
+          DateTime(2026, 12, 20),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(harness.controller.loadingDay, isTrue);
+
+        final refreshFuture = harness.controller.refresh();
+        await Future<void>.delayed(Duration.zero);
+        expect(harness.controller.loadingDay, isFalse);
+
+        refreshDayCompleter.complete(const []);
+        await refreshFuture;
+        expect(harness.controller.refreshing, isFalse);
+        expect(harness.controller.loadingDay, isFalse);
+
+        dayCompleter.complete([
+          PlaybackDayEvent(
+            songId: 's1',
+            playbackStart: DateTime(2026, 12, 20, 8),
+            seconds: 30,
+          ),
+        ]);
+        await selectFuture;
+        expect(harness.controller.loadingDay, isFalse);
+        expect(harness.controller.focusedDay, DateTime(2026, 12, 20));
+        expect(harness.controller.dayEvents, isEmpty);
+      },
+    );
+
+    test('load failures expose friendly messages instead of raw exceptions', () async {
+      final harness = _Harness();
+      addTearDown(harness.controller.dispose);
+      seedSource(harness.source);
+      final raw = Exception(
+        'ClientException: HTTP 500 from http://internal.example/api/playback',
+      );
+      harness.source.dailyError = raw;
+      harness.source.artistError = raw;
+      harness.source.dayError = raw;
+
+      await harness.controller.init();
+
+      expect(harness.controller.rangeError, statsLoadErrorMessage);
+      expect(harness.controller.artistsError, statsLoadErrorMessage);
+      expect(harness.controller.dayError, statsLoadErrorMessage);
+      expect(harness.controller.rangeError, isNot(contains('http://')));
+      expect(harness.controller.rangeError, isNot(contains('ClientException')));
+
+      harness.source.dailyError = null;
+      harness.source.artistError = null;
+      harness.source.dayError = null;
+      await harness.controller.init();
+      await harness.controller.selectTab(1);
+      harness.source.songError = raw;
+      await harness.controller.selectRange(StatsRange.month);
+
+      expect(harness.controller.songsError, statsLoadErrorMessage);
+    });
 
     test('refresh failure keeps prior data and sets refresh error until retry succeeds', () async {
       final harness = _Harness();

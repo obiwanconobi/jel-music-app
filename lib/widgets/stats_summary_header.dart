@@ -7,10 +7,14 @@ class StatsSummaryHeader extends StatelessWidget {
     super.key,
     required this.summary,
     required this.loading,
+    this.error,
+    this.onRetry,
   });
 
   final StatsSummary? summary;
   final bool loading;
+  final String? error;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -18,6 +22,9 @@ class StatsSummaryHeader extends StatelessWidget {
     final data = summary;
 
     if (data == null) {
+      if (error != null) {
+        return _ErrorCard(message: error!, onRetry: onRetry);
+      }
       if (!loading) return const SizedBox.shrink();
       return Card(
         color: theme.canvasColor,
@@ -43,7 +50,7 @@ class StatsSummaryHeader extends StatelessWidget {
         ? null
         : '${delta >= 0 ? '↑' : '↓'}${formatStatsPercent(delta.abs())}';
 
-    return Card(
+    final card = Card(
       color: theme.canvasColor,
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -96,6 +103,103 @@ class StatsSummaryHeader extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+
+    if (error == null) return card;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        const SizedBox(height: 8),
+        _ErrorStrip(message: error!, onRetry: onRetry),
+      ],
+    );
+  }
+}
+
+class _ErrorCard extends StatelessWidget {
+  const _ErrorCard({required this.message, this.onRetry});
+
+  final String message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      color: theme.colorScheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Icon(
+              Icons.error_outline,
+              size: 20,
+              color: theme.colorScheme.onErrorContainer,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onErrorContainer,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: onRetry,
+              child: Text(
+                'Retry',
+                style: TextStyle(color: theme.colorScheme.onErrorContainer),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorStrip extends StatelessWidget {
+  const _ErrorStrip({required this.message, this.onRetry});
+
+  final String message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.warning_amber_rounded,
+            size: 18,
+            color: theme.colorScheme.onErrorContainer,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onErrorContainer,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            child: Text(
+              'Retry',
+              style: TextStyle(color: theme.colorScheme.onErrorContainer),
+            ),
+          ),
+        ],
       ),
     );
   }

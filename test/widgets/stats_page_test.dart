@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jel_music/controllers/stats_controller.dart';
 import 'package:jel_music/helpers/app_translations.dart';
+import 'package:jel_music/helpers/stats_messages.dart';
 import 'package:jel_music/models/songs.dart';
 import 'package:jel_music/models/stats.dart';
 import 'package:jel_music/services/playback_stats_service.dart';
@@ -20,6 +23,8 @@ class FakePlaybackStatsSource implements PlaybackStatsSource {
   DateTime? dailyEnd;
   List<StatsDailyPoint> dailyPoints = const [];
   Object? dailyError;
+  Future<List<StatsDailyPoint>> Function(DateTime start, DateTime endExclusive)?
+  onFetchDaily;
 
   int artistCalls = 0;
   DateTime? artistStart;
@@ -50,6 +55,8 @@ class FakePlaybackStatsSource implements PlaybackStatsSource {
     dailyCalls++;
     dailyStart = start;
     dailyEnd = endExclusive;
+    final handler = onFetchDaily;
+    if (handler != null) return await handler(start, endExclusive);
     final error = dailyError;
     if (error != null) throw error;
     return dailyPoints;
@@ -335,15 +342,17 @@ void main() {
 
     await pumpStatsPage(tester, harness.controller);
 
-    expect(find.text('Retry'), findsOneWidget);
-    expect(find.textContaining('day down'), findsOneWidget);
-    expect(harness.controller.rangeError, contains('network down'));
-    expect(harness.controller.dayError, contains('day down'));
+    expect(find.text('Retry'), findsNWidgets(2));
+    expect(find.text(statsLoadErrorMessage), findsNWidgets(2));
+    expect(find.textContaining('network down'), findsNothing);
+    expect(find.textContaining('day down'), findsNothing);
+    expect(harness.controller.rangeError, statsLoadErrorMessage);
+    expect(harness.controller.dayError, statsLoadErrorMessage);
 
     harness.source.dailyError = null;
     harness.source.dayError = null;
 
-    await tester.tap(find.text('Retry'));
+    await tester.tap(find.text('Retry').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Retry'), findsNothing);
@@ -353,6 +362,81 @@ void main() {
     expect(harness.controller.dayError, isNull);
     expect(harness.source.dailyCalls, 2);
     expect(harness.source.dayCalls, 2);
+  });
+
+  testWidgets('range failure is visible with Retry on the Day tab', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    addTearDown(harness.controller.dispose);
+    seedSource(harness.source);
+    harness.source.dailyError = Exception(
+      'ClientException: HTTP 500 from http://internal.example/api/historydays',
+    );
+
+    await pumpStatsPage(tester, harness.controller);
+
+    expect(harness.controller.rangeError, statsLoadErrorMessage);
+    expect(harness.controller.dayError, isNull);
+    expect(find.text('Library Two'), findsOneWidget);
+    expect(find.text(statsLoadErrorMessage), findsOneWidget);
+    expect(find.textContaining('http://internal.example'), findsNothing);
+    expect(find.textContaining('ClientException'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+
+    harness.source.dailyError = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(harness.controller.rangeError, isNull);
+    expect(find.text('Dec 18 – Dec 24, 2026'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+  });
+
+  testWidgets('artist failure is surfaced in header while summary remains visible', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    addTearDown(harness.controller.dispose);
+    seedSource(harness.source);
+    harness.source.artistError = Exception(
+      'ClientException: HTTP 500 from http://internal.example/api/historyartists',
+    );
+
+    await pumpStatsPage(tester, harness.controller);
+
+    expect(harness.controller.artistsError, statsLoadErrorMessage);
+    expect(find.text('Dec 18 – Dec 24, 2026'), findsOneWidget);
+    expect(find.text(statsLoadErrorMessage), findsOneWidget);
+    expect(find.textContaining('http://internal.example'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+  });
+
+  testWidgets('app-bar refresh shows progress feedback and disables repeat taps', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    addTearDown(harness.controller.dispose);
+    seedSource(harness.source);
+    await pumpStatsPage(tester, harness.controller);
+
+    final completer = Completer<List<StatsDailyPoint>>();
+    harness.source.onFetchDaily = (_, __) => completer.future;
+
+    await tester.tap(find.byIcon(Icons.refresh));
+    await tester.pump();
+
+    expect(harness.controller.refreshing, isTrue);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byIcon(Icons.refresh), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    completer.complete(harness.source.dailyPoints);
+    await tester.pumpAndSettle();
+
+    expect(harness.controller.refreshing, isFalse);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byIcon(Icons.refresh), findsOneWidget);
   });
 
   testWidgets('unsupported artists source shows message without artist request',

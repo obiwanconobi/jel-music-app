@@ -210,6 +210,47 @@ void main() {
       expect(bundle.dailyPlayCount, isNull);
     });
 
+    test('loadSongs sorts unsorted input by plays desc and caps at 100', () async {
+      catalog = {
+        for (var i = 0; i < 105; i++) 's$i': songModel('s$i'),
+      };
+      source.allTimeTotals = [
+        for (var i = 0; i < 105; i++)
+          PlaybackSongTotal(
+            songId: 's$i',
+            plays: i,
+            totalSeconds: i * 10,
+          ),
+      ];
+
+      final rows = await service.loadSongs(StatsRange.all);
+
+      expect(rows, hasLength(100));
+      expect(rows.first.songId, 's104');
+      expect(rows.first.plays, 104);
+      expect(rows[1].songId, 's103');
+      expect(rows.last.songId, 's5');
+      expect(rows.last.plays, 5);
+      for (var i = 1; i < rows.length; i++) {
+        expect(rows[i - 1].plays, greaterThanOrEqualTo(rows[i].plays));
+      }
+    });
+
+    test('loadSongs bounded range sorts unsorted input by plays desc', () async {
+      catalog = {
+        's1': songModel('s1'),
+        's2': songModel('s2'),
+      };
+      source.songTotals = const [
+        PlaybackSongTotal(songId: 's1', plays: 1, totalSeconds: 300),
+        PlaybackSongTotal(songId: 's2', plays: 9, totalSeconds: 100),
+      ];
+
+      final rows = await service.loadSongs(StatsRange.week);
+
+      expect(rows.map((row) => row.songId), ['s2', 's1']);
+    });
+
     test('loadSongs all uses fetchAllTimeSongs and hydrates placeholders', () async {
       catalog = {
         's1': songModel('s1'),

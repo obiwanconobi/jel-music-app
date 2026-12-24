@@ -249,11 +249,28 @@ class _StatsPageState extends State<StatsPage> {
                 },
               ),
             ),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Icons.refresh),
-              onPressed: () {
-                controller.refresh();
+            AnimatedBuilder(
+              animation: controller,
+              builder: (context, _) {
+                if (controller.refreshing) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Center(
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  );
+                }
+                return IconButton(
+                  tooltip: 'Refresh',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () {
+                    controller.refresh();
+                  },
+                );
               },
             ),
           ],
@@ -263,11 +280,17 @@ class _StatsPageState extends State<StatsPage> {
           builder: (context, _) {
             return Column(
               children: [
+                if (controller.refreshing)
+                  const LinearProgressIndicator(minHeight: 2),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                   child: StatsSummaryHeader(
                     summary: controller.summary,
                     loading: controller.loadingRange,
+                    error: controller.rangeError ?? controller.artistsError,
+                    onRetry: () {
+                      controller.retryCurrent();
+                    },
                   ),
                 ),
                 Padding(

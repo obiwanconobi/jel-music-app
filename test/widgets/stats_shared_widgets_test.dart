@@ -78,6 +78,53 @@ void main() {
       expect(find.text('Loading stats…'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });
+
+    testWidgets('shows compact error card with Retry when summary is null',
+        (tester) async {
+      var retries = 0;
+      await tester.pumpWidget(
+        _wrap(
+          StatsSummaryHeader(
+            summary: null,
+            loading: false,
+            error: 'Could not load stats',
+            onRetry: () => retries++,
+          ),
+        ),
+      );
+
+      expect(find.text('Could not load stats'), findsOneWidget);
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      expect(retries, 1);
+    });
+
+    testWidgets('shows error strip alongside summary when error is set',
+        (tester) async {
+      const summary = StatsSummary(
+        totalSeconds: 3600,
+        plays: 4,
+        uniqueArtists: 2,
+        rangeLabel: 'Today',
+      );
+      var retries = 0;
+      await tester.pumpWidget(
+        _wrap(
+          StatsSummaryHeader(
+            summary: summary,
+            loading: false,
+            error: 'Could not load artists',
+            onRetry: () => retries++,
+          ),
+        ),
+      );
+
+      expect(find.text('1h'), findsOneWidget);
+      expect(find.text('Could not load artists'), findsOneWidget);
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      expect(retries, 1);
+    });
   });
 
   group('StatsRangeSelector', () {

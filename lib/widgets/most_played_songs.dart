@@ -4,6 +4,7 @@ import 'package:get_storage/get_storage.dart';
 import 'package:jel_music/controllers/most_played_songs_controller.dart';
 import 'package:jel_music/helpers/localisation.dart';
 import 'package:jel_music/helpers/mappers.dart';
+import 'package:jel_music/helpers/stats_messages.dart';
 import 'package:jel_music/models/songs.dart';
 import 'package:jel_music/models/stats.dart';
 import 'package:jel_music/providers/music_controller_provider.dart';
@@ -46,10 +47,16 @@ class _MostPlayedSongsState extends State<MostPlayedSongs> {
         _loading = false;
         _error = null;
       });
-    } catch (error) {
+    } catch (error, stackTrace) {
+      await logStatsLoadFailure(
+        summary: "Couldn't load most played songs",
+        error: error,
+        stackTrace: stackTrace,
+        source: 'MostPlayedSongs._load',
+      );
       if (!mounted) return;
       setState(() {
-        _error = error.toString();
+        _error = mostPlayedLoadErrorMessage;
         _loading = false;
       });
     }

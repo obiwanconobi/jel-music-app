@@ -1,6 +1,7 @@
 import 'package:hive/hive.dart';
 import 'package:jel_music/hive/classes/songs.dart';
 import 'package:jel_music/helpers/mappers.dart';
+import 'package:jel_music/helpers/stats_aggregations.dart';
 import 'package:jel_music/models/songs.dart';
 import 'package:jel_music/models/stats.dart';
 import 'package:jel_music/services/playback_stats_source.dart';
@@ -276,9 +277,12 @@ class PlaybackStatsService {
         ? await source.fetchAllTimeSongs()
         : await source.fetchSongs(window.start, window.endExclusive);
     final catalog = await _loadCatalog();
-    return [
+    final rows = [
       for (final total in totals) _hydrateSong(total, catalog),
     ];
+    final sorted = sortSongRows(rows, byTime: false);
+    if (sorted.length <= 100) return sorted;
+    return sorted.sublist(0, 100);
   }
 
   Future<List<StatsDayEvent>> _fetchDay(DateTime day) async {

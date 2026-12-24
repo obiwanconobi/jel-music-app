@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../helpers/stats_aggregations.dart';
 import '../helpers/stats_formatting.dart';
+import '../helpers/stats_messages.dart';
 import '../models/stats.dart';
 import '../services/playback_stats_service.dart';
 
@@ -163,6 +164,7 @@ class StatsController extends ChangeNotifier {
     _loadingRange = false;
     _loadingArtists = false;
     _loadingSongs = false;
+    _loadingDay = false;
     notifyListeners();
 
     final futures = <Future<void>>[
@@ -274,12 +276,19 @@ class StatsController extends ChangeNotifier {
       if (_disposed || token != _rangeToken) return;
       _dailyBundle = bundle;
       _rangeError = null;
-    } catch (error) {
+    } catch (error, stackTrace) {
+      if (_disposed || token != _rangeToken) return;
+      await logStatsLoadFailure(
+        summary: "Couldn't load daily statistics",
+        error: error,
+        stackTrace: stackTrace,
+        source: 'StatsController.loadDaily',
+      );
       if (_disposed || token != _rangeToken) return;
       if (isRefresh && _dailyBundle != null) {
         _hasRefreshError = true;
       } else {
-        _rangeError = error.toString();
+        _rangeError = statsLoadErrorMessage;
       }
     }
   }
@@ -302,12 +311,19 @@ class StatsController extends ChangeNotifier {
       _artistsUnsupported = true;
       _artists = null;
       _artistsError = null;
-    } catch (error) {
+    } catch (error, stackTrace) {
+      if (_disposed || token != _rangeToken) return;
+      await logStatsLoadFailure(
+        summary: "Couldn't load artist statistics",
+        error: error,
+        stackTrace: stackTrace,
+        source: 'StatsController.loadArtists',
+      );
       if (_disposed || token != _rangeToken) return;
       if (isRefresh && _artists != null) {
         _hasRefreshError = true;
       } else {
-        _artistsError = error.toString();
+        _artistsError = statsLoadErrorMessage;
         if (!isRefresh) _artists = null;
       }
     }
@@ -323,12 +339,19 @@ class StatsController extends ChangeNotifier {
       if (_disposed || token != _rangeToken) return;
       _songs = songs;
       _songsError = null;
-    } catch (error) {
+    } catch (error, stackTrace) {
+      if (_disposed || token != _rangeToken) return;
+      await logStatsLoadFailure(
+        summary: "Couldn't load song statistics",
+        error: error,
+        stackTrace: stackTrace,
+        source: 'StatsController.loadSongs',
+      );
       if (_disposed || token != _rangeToken) return;
       if (isRefresh && _songs != null) {
         _hasRefreshError = true;
       } else {
-        _songsError = error.toString();
+        _songsError = statsLoadErrorMessage;
         if (!isRefresh) _songs = null;
       }
     }
@@ -354,17 +377,24 @@ class StatsController extends ChangeNotifier {
       if (_disposed || token != _dayToken) return;
       _dayEvents = events;
       _dayError = null;
-    } catch (error) {
+    } catch (error, stackTrace) {
+      if (_disposed || token != _dayToken) return;
+      await logStatsLoadFailure(
+        summary: "Couldn't load day history",
+        error: error,
+        stackTrace: stackTrace,
+        source: 'StatsController.loadDay',
+      );
       if (_disposed || token != _dayToken) return;
       if (isRefresh && _dayEvents != null) {
         _hasRefreshError = true;
       } else {
-        _dayError = error.toString();
+        _dayError = statsLoadErrorMessage;
         if (!isRefresh) _dayEvents = null;
       }
     }
     if (_disposed || token != _dayToken) return;
-    if (!isRefresh) _loadingDay = false;
+    _loadingDay = false;
     notifyListeners();
   }
 
