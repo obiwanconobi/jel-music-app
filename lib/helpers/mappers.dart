@@ -21,9 +21,18 @@ class Mappers{
     late SongsHelper songsHelper = SongsHelper();
     LogHandler logger = LogHandler();
 
+    GetStorage _storage() {
+      final storage = GetStorage();
+      // GetStorage starts its async init in the constructor; in unit tests
+      // without a Flutter binding that init fails, so swallow it here.
+      storage.initStorage.catchError((_) => false).ignore();
+      return storage;
+    }
+
     getValues(){
-      baseServerUrl = GetStorage().read('serverUrl') ?? "ERROR";
-      serverType = GetStorage().read('ServerType') ?? "Jellyfin";
+      final storage = _storage();
+      baseServerUrl = storage.read('serverUrl') ?? "ERROR";
+      serverType = storage.read('ServerType') ?? "Jellyfin";
     }
 
     List<PlaybackHistory> convertRawToPlaybackHistory(dynamic raw){
@@ -254,6 +263,18 @@ class Mappers{
         return "$baseServerUrl/rest/getCoverArt?id=$albumId&${apiHelper.returnSubsonicHeaders()}";
       }
 
+      return "";
+    }
+
+    String getArtistImageUrl(String? artistId) {
+      getValues();
+      final id = artistId?.trim() ?? "";
+      if (id.isEmpty) return "";
+      if (serverType == "Jellyfin") {
+        return "$baseServerUrl/Items/$id/Images/Primary?fillHeight=480&fillWidth=480&quality=96";
+      } else if (serverType == "PanAudio") {
+        return "$baseServerUrl/api/artistArt?artistId=$id";
+      }
       return "";
     }
 
