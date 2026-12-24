@@ -67,7 +67,15 @@ class _StatsPageState extends State<StatsPage> {
         onTapEvent: (_) {},
       );
     }else if(index == 1){
-      return const PlaybackSongsMonthly();
+      return PlaybackSongsMonthly(
+        songs: const [],
+        totalSeconds: 0,
+        loading: false,
+        error: null,
+        onRetry: () {},
+        onPlay: (_, __) {},
+        onOpenAlbum: (_) {},
+      );
     }else if(index == 2){
       return const PlaybackByArtistChart();
     }else{
