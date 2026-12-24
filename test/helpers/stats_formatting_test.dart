@@ -63,6 +63,23 @@ void main() {
       expect(formatStatsRangeLabel(StatsRange.today, window), 'Dec 24, 2026');
     });
 
+    test('today label stays on the calendar date across DST transitions', () {
+      final fallBack = statsRangeWindow(
+        StatsRange.today,
+        now: DateTime(2026, 11, 1, 15, 30),
+      );
+      final springForward = statsRangeWindow(
+        StatsRange.today,
+        now: DateTime(2026, 3, 8, 15, 30),
+      );
+
+      expect(formatStatsRangeLabel(StatsRange.today, fallBack), 'Nov 1, 2026');
+      expect(
+        formatStatsRangeLabel(StatsRange.today, springForward),
+        'Mar 8, 2026',
+      );
+    });
+
     test('same-year multi-day window shows both dates', () {
       final window = statsRangeWindow(StatsRange.week, now: now);
 

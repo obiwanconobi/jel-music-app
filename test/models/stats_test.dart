@@ -54,6 +54,32 @@ void main() {
       expect(window.start, DateTime(2026, 12, 24));
       expect(window.endExclusive, DateTime(2026, 12, 25));
     });
+
+    test('uses calendar-day arithmetic across DST transitions', () {
+      // 2026-11-01 is a fall-back DST transition in US zones and
+      // 2026-03-08 is a spring-forward transition.
+      for (final dstDay in [
+        DateTime(2026, 11, 1, 15, 30),
+        DateTime(2026, 3, 8, 15, 30),
+      ]) {
+        for (final range in StatsRange.values) {
+          final window = statsRangeWindow(range, now: dstDay);
+
+          expect(window.start.hour, 0);
+          expect(window.start.minute, 0);
+          expect(window.endExclusive.hour, 0);
+          expect(window.endExclusive.minute, 0);
+          expect(
+            window.endExclusive,
+            DateTime(dstDay.year, dstDay.month, dstDay.day + 1),
+          );
+        }
+        expect(statsRangeWindow(StatsRange.today, now: dstDay).dayCount, 1);
+        expect(statsRangeWindow(StatsRange.week, now: dstDay).dayCount, 7);
+        expect(statsRangeWindow(StatsRange.month, now: dstDay).dayCount, 30);
+        expect(statsRangeWindow(StatsRange.year, now: dstDay).dayCount, 365);
+      }
+    });
   });
 
   group('statsPreviousWindow', () {
@@ -102,6 +128,26 @@ void main() {
 
     test('all has no previous window', () {
       expect(statsPreviousWindow(StatsRange.all, now: now), isNull);
+    });
+
+    test('previous windows use calendar-day arithmetic across DST', () {
+      // Week spans the fall-back transition (2026-11-01) and the
+      // spring-forward transition (2026-03-08) in US zones.
+      final fallBack = statsPreviousWindow(
+        StatsRange.week,
+        now: DateTime(2026, 11, 3, 12),
+      )!;
+      expect(fallBack.start, DateTime(2026, 10, 21));
+      expect(fallBack.endExclusive, DateTime(2026, 10, 28));
+      expect(fallBack.dayCount, 7);
+
+      final springForward = statsPreviousWindow(
+        StatsRange.week,
+        now: DateTime(2026, 3, 12, 12),
+      )!;
+      expect(springForward.start, DateTime(2026, 2, 27));
+      expect(springForward.endExclusive, DateTime(2026, 3, 6));
+      expect(springForward.dayCount, 7);
     });
   });
 

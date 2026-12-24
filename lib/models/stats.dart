@@ -8,13 +8,17 @@ class DateWindow {
 
   const DateWindow({required this.start, required this.endExclusive});
 
-  int get dayCount => endExclusive.difference(start).inDays;
+  int get dayCount => DateTime.utc(
+    endExclusive.year,
+    endExclusive.month,
+    endExclusive.day,
+  ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
 }
 
 DateWindow statsRangeWindow(StatsRange range, {DateTime? now}) {
   final anchor = now ?? DateTime.now();
   final today = DateTime(anchor.year, anchor.month, anchor.day);
-  final endExclusive = today.add(const Duration(days: 1));
+  final endExclusive = DateTime(today.year, today.month, today.day + 1);
 
   switch (range) {
     case StatsRange.today:
@@ -46,9 +50,13 @@ DateWindow? statsPreviousWindow(StatsRange range, {DateTime? now}) {
   if (range == StatsRange.all) return null;
 
   final current = statsRangeWindow(range, now: now);
-  final length = current.endExclusive.difference(current.start);
+  final length = current.dayCount;
   return DateWindow(
-    start: current.start.subtract(length),
+    start: DateTime(
+      current.start.year,
+      current.start.month,
+      current.start.day - length,
+    ),
     endExclusive: current.start,
   );
 }
