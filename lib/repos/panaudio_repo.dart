@@ -7,8 +7,9 @@ import 'package:get_storage/get_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:jel_music/handlers/logger_handler.dart';
 import 'package:jel_music/helpers/datetime_extensions.dart';
+import 'package:jel_music/services/playback_stats_source.dart';
 
-class PanaudioRepo{
+class PanaudioRepo implements PlaybackStatsApi{
 
   String baseServerUrl = "";
   var logger = GetIt.instance<LogHandler>();
@@ -37,32 +38,66 @@ class PanaudioRepo{
     }
   }
 
-  getPlaybackForDay(DateTime day)async{
-    baseServerUrl = GetStorage().read('serverUrl');
+  @override
+  Future<dynamic> getPlaybackForDay(DateTime day) {
+    return _getPlaybackJson(
+      '/api/playback/playbackday',
+      query: {'day': day.formatDateJellyfinQuery()},
+      source: 'PanaudioRepo.getPlaybackForDay',
+      summary: "Couldn't load the playback history for the day",
+    );
+  }
+
+  Future<dynamic> _getPlaybackJson(
+    String path, {
+    Map<String, String>? query,
+    required String source,
+    required String summary,
+  }) async {
+    baseServerUrl = GetStorage().read('serverUrl') ?? "";
+    final parsedUri = Uri.parse("$baseServerUrl$path");
+    final uri = query == null || query.isEmpty
+        ? parsedUri
+        : parsedUri.replace(queryParameters: query);
+    final context = <String, dynamic>{'url': uri.toString()};
+    if (query != null) context.addAll(query);
+
+    late final http.Response res;
     try {
-
-      var date = day.formatDate();
-
-      String url = "$baseServerUrl/api/playback/playbackday?day=$date";
-      http.Response res = await http.get(Uri.parse(url));
-      if (res.statusCode == 200) {
-        return json.decode(res.body);
-      }
-      await logger.logError(
-        summary: "Couldn't load the playback history for the day",
-        details: 'HTTP ${res.statusCode}',
-        source: 'PanaudioRepo.getPlaybackForDay',
-        context: {'day': date},
-      );
+      res = await http.get(uri).timeout(const Duration(seconds: 15));
     } catch (e, st) {
       await logger.logError(
-        summary: "Couldn't load the playback history for the day",
+        summary: summary,
         error: e,
         stackTrace: st,
-        source: 'PanaudioRepo.getPlaybackForDay',
-        context: {'day': day.toIso8601String()},
+        source: source,
+        context: context,
       );
+      rethrow;
     }
+
+    if (res.statusCode == 200) {
+      try {
+        return json.decode(res.body);
+      } catch (e, st) {
+        await logger.logError(
+          summary: summary,
+          error: e,
+          stackTrace: st,
+          source: source,
+          context: context,
+        );
+        rethrow;
+      }
+    }
+
+    await logger.logError(
+      summary: summary,
+      details: 'HTTP ${res.statusCode}',
+      source: source,
+      context: context,
+    );
+    throw http.ClientException('HTTP ${res.statusCode} from $uri', uri);
   }
 
   Future<void> scan() async {
@@ -82,53 +117,53 @@ class PanaudioRepo{
     );
   }
 
-  getPlaybackArtists(DateTime inOldDate, DateTime inCurDate)async{
-    baseServerUrl = GetStorage().read('serverUrl');
-    try {
-
-      var curDate = inCurDate.formatDate();
-      var oldDate = inOldDate.formatDate();
-      String url = "$baseServerUrl/api/playback/historyartists?startDate=$oldDate&endDate=$curDate";
-      http.Response res = await http.get(Uri.parse(url));
-      if (res.statusCode == 200) {
-        return json.decode(res.body);
-      }
-    } catch (e) {
-      rethrow;
-    }
+  @override
+  Future<dynamic> getPlaybackArtists(DateTime inOldDate, DateTime inCurDate) {
+    return _getPlaybackJson(
+      '/api/playback/historyartists',
+      query: {
+        'startDate': inOldDate.formatDateJellyfinQuery(),
+        'endDate': inCurDate.formatDateJellyfinQuery(),
+      },
+      source: 'PanaudioRepo.getPlaybackArtists',
+      summary: "Couldn't load playback artists from PanAudio",
+    );
   }
 
-  getPlaybackSongsMonthly(DateTime inOldDate, DateTime inCurDate)async{
-    baseServerUrl = GetStorage().read('serverUrl');
-    try {
-
-      var curDate = inCurDate.formatDate();
-      var oldDate = inOldDate.formatDate();
-      String url = "$baseServerUrl/api/playback/historyByDate?startDate=$oldDate&endDate=$curDate";
-      http.Response res = await http.get(Uri.parse(url));
-      if (res.statusCode == 200) {
-        return json.decode(res.body);
-      }
-    } catch (e) {
-      rethrow;
-    }
+  @override
+  Future<dynamic> getPlaybackSongsMonthly(
+      DateTime inOldDate, DateTime inCurDate) {
+    return _getPlaybackJson(
+      '/api/playback/historyByDate',
+      query: {
+        'startDate': inOldDate.formatDateJellyfinQuery(),
+        'endDate': inCurDate.formatDateJellyfinQuery(),
+      },
+      source: 'PanaudioRepo.getPlaybackSongsMonthly',
+      summary: "Couldn't load playback songs from PanAudio",
+    );
   }
 
+  @override
+  Future<dynamic> getPlaybackDays(DateTime inOldDate, DateTime inCurDate) {
+    return _getPlaybackJson(
+      '/api/playback/historydays',
+      query: {
+        'startDate': inOldDate.formatDateJellyfinQuery(),
+        'endDate': inCurDate.formatDateJellyfinQuery(),
+      },
+      source: 'PanaudioRepo.getPlaybackDays',
+      summary: "Couldn't load playback history by day",
+    );
+  }
 
-  getPlaybackDays(DateTime inOldDate, DateTime inCurDate)async{
-    baseServerUrl = GetStorage().read('serverUrl');
-    try {
-
-      var curDate = inCurDate.formatDate();
-      var oldDate = inOldDate.formatDate();
-      String url = "$baseServerUrl/api/playback/historydays?startDate=$oldDate&endDate=$curDate";
-      http.Response res = await http.get(Uri.parse(url));
-      if (res.statusCode == 200) {
-        return json.decode(res.body);
-      }
-    } catch (e) {
-      rethrow;
-    }
+  @override
+  Future<dynamic> getPlaybackAllTime() {
+    return _getPlaybackJson(
+      '/api/playback/history',
+      source: 'PanaudioRepo.getPlaybackAllTime',
+      summary: "Couldn't load all-time playback history",
+    );
   }
 
   tryGetArt(String artist, String album)async{

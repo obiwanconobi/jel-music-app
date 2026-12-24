@@ -18,7 +18,7 @@ class Mappers{
     String baseServerUrl = "";
     String serverType = "";
     ApiHelper apiHelper = ApiHelper();
-    SongsHelper songsHelper = SongsHelper();
+    late SongsHelper songsHelper = SongsHelper();
     LogHandler logger = LogHandler();
 
     getValues(){
@@ -64,14 +64,14 @@ class Mappers{
 
     List<PlaybackDays> convertRawToPlaybackDaysJellyfin(dynamic raw, DateTime startDate, DateTime endDate) {
       final List<PlaybackDays> returnList = [];
+      final results = raw is Map && raw["results"] is List
+          ? raw["results"] as List
+          : const <dynamic>[];
 
       try {
-        // First, parse all existing data
-        for (var data in raw["results"]) {
-          returnList.add(PlaybackDays(
-            Day: DateTime.parse(data["day"]),
-            TotalSeconds: data["totalSeconds"],
-          ));
+        for (final data in results) {
+          final parsed = _parsePlaybackDayRow(data);
+          if (parsed != null) returnList.add(parsed);
         }
       } catch (e, st) {
         logger.logWarning(
@@ -82,27 +82,27 @@ class Mappers{
         );
       }
 
+      final hasPlayCount = returnList.any((day) => day.PlayCount != null);
+
       // If we have less than 7 days, fill in the missing ones
       if (returnList.length < 7) {
-        // Create a set of existing dates for quick lookup
-        final existingDates = returnList.map((e) => e.Day?.toIso8601String().substring(0, 10)).toSet();
+        final existingByDay = <String, PlaybackDays>{};
+        for (final data in results) {
+          final parsed = _parsePlaybackDayRow(data);
+          if (parsed?.Day != null) {
+            existingByDay[_playbackDayKey(parsed!.Day!)] = parsed;
+          }
+        }
 
-        // Generate all dates in the range
         final allDates = _generateDateRange(startDate, endDate);
-
-        // Clear and rebuild the list with all dates
         returnList.clear();
 
         for (final date in allDates) {
-          final dateStr = date.toIso8601String().substring(0, 10);
-          final existingData = raw["results"]?.firstWhere(
-                (item) => DateTime.parse(item[0]).toIso8601String().substring(0, 10) == dateStr,
-            orElse: () => null,
-          );
-
+          final existingData = existingByDay[_playbackDayKey(date)];
           returnList.add(PlaybackDays(
             Day: date,
-            TotalSeconds: existingData != null ? int.parse(existingData[2]) : 0,
+            TotalSeconds: existingData?.TotalSeconds ?? 0,
+            PlayCount: existingData?.PlayCount ?? (hasPlayCount ? 0 : null),
           ));
         }
       }
@@ -110,10 +110,58 @@ class Mappers{
       return returnList;
     }
 
+    PlaybackDays? _parsePlaybackDayRow(dynamic data) {
+      dynamic dayRaw;
+      dynamic totalRaw;
+      dynamic countRaw;
+
+      if (data is Map) {
+        dayRaw = data["day"] ?? data["PlayDate"];
+        totalRaw = data["totalSeconds"] ?? data["TotalDuration"];
+        countRaw = data["PlayCount"] ?? data["playCount"];
+      } else if (data is List && data.isNotEmpty) {
+        dayRaw = data[0];
+        if (data.length > 1) countRaw = data[1];
+        if (data.length > 2) totalRaw = data[2];
+      } else {
+        return null;
+      }
+
+      final day = dayRaw is DateTime
+          ? dayRaw
+          : DateTime.tryParse('${dayRaw ?? ''}');
+      if (day == null) return null;
+
+      return PlaybackDays(
+        Day: day,
+        TotalSeconds: _parsePlaybackInt(totalRaw) ?? 0,
+        PlayCount: _parsePlaybackInt(countRaw),
+      );
+    }
+
+    int? _parsePlaybackInt(dynamic value) {
+      if (value is int) return value;
+      if (value is num) return value.toInt();
+      if (value is String) return int.tryParse(value.trim());
+      return null;
+    }
+
+    String _playbackDayKey(DateTime date) {
+      return '${date.year.toString().padLeft(4, '0')}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}';
+    }
+
 // Helper function to generate all dates in a range
   List<DateTime> _generateDateRange(DateTime startDate, DateTime endDate) {
-    final days = endDate.difference(startDate).inDays + 1;
-    return List.generate(days, (i) => startDate.add(Duration(days: i)));
+    final startUtc = DateTime.utc(startDate.year, startDate.month, startDate.day);
+    final endUtc = DateTime.utc(endDate.year, endDate.month, endDate.day);
+    final days = endUtc.difference(startUtc).inDays + 1;
+    if (days <= 0) return const [];
+    return List.generate(
+      days,
+      (i) => DateTime(startDate.year, startDate.month, startDate.day + i),
+    );
   }
 
     Future<List<PlaybackSongsMonthlyModel>> convertRawToPlaybackSongsMonthly(dynamic raw)async{

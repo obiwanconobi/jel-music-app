@@ -90,12 +90,14 @@ class PlaybackArtistTotal {
   final String? artistName;
   final int plays;
   final int totalSeconds;
+  final String? artUri;
 
   const PlaybackArtistTotal({
     this.artistId,
     this.artistName,
     this.plays = 0,
     this.totalSeconds = 0,
+    this.artUri,
   });
 }
 
