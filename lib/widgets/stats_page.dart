@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:jel_music/helpers/localisation.dart';
+import 'package:jel_music/models/stats.dart';
 import 'package:jel_music/widgets/most_played_songs.dart';
 import 'package:jel_music/widgets/playback_by_artist_chart.dart';
 import 'package:jel_music/widgets/playback_days_chart.dart';
@@ -86,7 +87,14 @@ class _StatsPageState extends State<StatsPage> {
         onTapArtist: (_) {},
       );
     }else{
-      return const PlaybackDaysChart();
+      return PlaybackDaysChart(
+        points: const [],
+        range: StatsRange.week,
+        loading: false,
+        error: null,
+        onRetry: () {},
+        onTapDay: (_) {},
+      );
 
     }
   }
