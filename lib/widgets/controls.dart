@@ -12,13 +12,13 @@ class Controls extends StatefulWidget {
 }
 
 class _ControlsState extends State<Controls> {
-
-
-  void onInit(){
-
-    MusicControllerProvider.of(context, listen: true).onInit();
-
- 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      MusicControllerProvider.of(context, listen: false).onInit();
+    });
   }
 
   // Add your music player control logic here
@@ -36,7 +36,6 @@ class _ControlsState extends State<Controls> {
   }
   @override
   Widget build(BuildContext context) {
-    onInit();
     return  SizedBox(
       height: 7.h,
       child: Column(

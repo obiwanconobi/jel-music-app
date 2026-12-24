@@ -32,13 +32,19 @@ class _ArtistPageState extends State<ArtistPage> {
     super.initState();
     controller.favourite = false;
     artistsFuture = controller.onInit();
-    _searchController.addListener(_filterArtists);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   void _filterArtists() {
       String searchText = _searchController.text.toLowerCase();
       setState(() {
         if (searchText.isNotEmpty) {
+          _filteredArtists = List.from(artistsList); // Reset to original list if search text is empty
           _filteredArtists = _filteredArtists
               .where((album) => album.name!.toLowerCase().contains(searchText))
               .toList();
@@ -49,6 +55,7 @@ class _ArtistPageState extends State<ArtistPage> {
 
 
   }
+
 
 
 
@@ -73,7 +80,7 @@ class _ArtistPageState extends State<ArtistPage> {
             children: [
               Padding(
                 padding: const EdgeInsets.all(7.0),
-                child: TextField(controller: _searchController, decoration: InputDecoration.collapsed(hintText: 'search'.localise(),hintStyle:  Theme.of(context).textTheme.bodyMedium), style: Theme.of(context).textTheme.bodyMedium),
+                child: TextField(controller: _searchController, decoration: InputDecoration.collapsed(hintText: 'search'.localise(),hintStyle:  Theme.of(context).textTheme.bodyMedium), style: Theme.of(context).textTheme.bodyMedium, onChanged: (text){_filterArtists();}),
               ),
               Expanded(
                 child:
@@ -94,10 +101,10 @@ class _ArtistPageState extends State<ArtistPage> {
                       );
                     } else {
                       // Data is available, build the list
-                      
                       if(_searchController.text.isNotEmpty){
                       
                       }else{
+                        artistsList = snapshot.data!;
                         _filteredArtists = snapshot.data!;
                       }
                       return ListView.builder(

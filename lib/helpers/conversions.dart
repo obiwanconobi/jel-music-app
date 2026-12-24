@@ -5,6 +5,7 @@ import 'package:jel_music/hive/classes/log.dart';
 import 'package:jel_music/models/log.dart';
 
 class Conversions{
+  static final Random _random = Random();
 
   int returnSecondsFromDuration(String duration){
 
@@ -99,10 +100,8 @@ class Conversions{
 
 
   Color returnColor(){
-    final random = Random();
-
     // Generate a random number between 1 and 7 (inclusive)
-    int randomNumber = random.nextInt(7) + 1;
+    int randomNumber = _random.nextInt(7) + 1;
     switch(randomNumber) {
       case 1: {
         // statements;

@@ -285,9 +285,11 @@ class _SongsPageState extends State<SongsPage> {
                     } else {
                       // Data is available, build the list
                       songsList = snapshot.data!;
-                      return SingleChildScrollView(
-                        child: Column(
-                          children: [
+                      return CustomScrollView(
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: Column(
+                              children: [
                             !largeAlbumArt ? Stack(
                             children: <Widget>[
                               ClipRRect(
@@ -454,21 +456,27 @@ class _SongsPageState extends State<SongsPage> {
                               ],
                             ),
                             const SizedBox(height: 16.0),
-                            ListView.builder(
-                              padding: EdgeInsets.fromLTRB(16.sp, 0, 16.sp, 0),
-                              shrinkWrap: true,
-                              itemCount: songsList.length,
-                              physics: const BouncingScrollPhysics(),
-                              itemBuilder: (context, index) {
-                                return Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 8.sp),
-                                  child: SongsListItem(songsList: songsList, index: index, playlists: _playlists),
-                                  );
-                              },
+                              ],
                             ),
-                            SimilarAlbums(albumId: albumIds!, artistId: artistIds!,),
-                          ],
-                        ),
+                          ),
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(16.sp, 0, 16.sp, 0),
+                            sliver: SliverList(
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) {
+                                  return Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 8.sp),
+                                    child: SongsListItem(songsList: songsList, index: index, playlists: _playlists),
+                                  );
+                                },
+                                childCount: songsList.length,
+                              ),
+                            ),
+                          ),
+                          SliverToBoxAdapter(
+                            child: SimilarAlbums(albumId: albumIds!, artistId: artistIds!,),
+                          ),
+                        ],
                       );
                     }
                   }

@@ -11,15 +11,15 @@ class SongsListItemController{
   String serverType = "";
   SongsHelper songsHelper = SongsHelper();
   LogHandler logger = LogHandler();
-
-
+  bool _initialised = false;
 
   onInit() async{
-
+    if (_initialised) return;
     try {
       baseServerUrl = GetStorage().read('serverUrl') ?? "ERROR";
       serverType = GetStorage().read('ServerType') ?? "Jellyfin";
       jellyfinHandler = GetIt.instance<IHandler>(instanceName: serverType);
+      _initialised = true;
       // songs = await fetchSongs(albumId!);
 
     } catch (error, st) {
@@ -50,6 +50,7 @@ class SongsListItemController{
 
   Future<bool> addSongToPlaylist(String songId, String playlistId)async{
     try {
+      await onInit();
       return await jellyfinHandler.addSongToPlaylist(songId, playlistId) ?? false;
     } catch (e, st) {
       await logger.logError(
@@ -64,6 +65,7 @@ class SongsListItemController{
   }
   favouriteSong(String songId, String artist, String title, bool current)async{
     try {
+      await onInit();
       await songsHelper.openBox();
 
       if(current){

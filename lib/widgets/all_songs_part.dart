@@ -63,9 +63,12 @@ class _AllSongsPageState extends State<AllSongsPage> {
 
   void _loadMore()async{
         if (_scrollController.position.pixels-500 == _scrollController.position.maxScrollExtent-500) {
+          final start = _currentPage * 100;
+          if (start >= songsList.length) return;
+          final end = start + 100 > songsList.length ? songsList.length : start + 100;
           setState(() {
             _currentPage++;
-            _filteredSongs.addAll(songsList.sublist((_currentPage*100), ((_currentPage*100)+100)));
+            _filteredSongs.addAll(songsList.sublist(start, end));
           });
         }
   }
@@ -185,15 +188,12 @@ class _AllSongsPageState extends State<AllSongsPage> {
                       if(_searchController.text.isEmpty && _currentPage == 1){
                         _filteredSongs = songsList.take(100).toList();
                       }
-                      return SingleChildScrollView(
+                      return CustomScrollView(
                         controller: _scrollController,
-                        child: Column(
-                          children: [
-                            ListView.builder(
-                              shrinkWrap: true,
-                              itemCount: _filteredSongs.length,
-                              physics: const BouncingScrollPhysics(),
-                              itemBuilder: (context, index) {
+                        slivers: [
+                          SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
                                 return Padding(
                                   padding: EdgeInsets.symmetric(vertical: 8.sp),
                                   child: InkWell(
@@ -275,9 +275,10 @@ class _AllSongsPageState extends State<AllSongsPage> {
                                     ),
                                   );
                               },
+                              childCount: _filteredSongs.length,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       );
                     }
                   }

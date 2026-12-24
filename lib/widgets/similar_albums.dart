@@ -69,17 +69,12 @@ class _SimilarAlbumsState extends State<SimilarAlbums> {
         } else {
           // Data is available, build the list
           List<Album> albumsList = snapshot.data!;
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Column(
+          return Column(
               children: [
                 Container(
                     padding: const EdgeInsets.fromLTRB(20, 10, 0, 10),
                     alignment: Alignment.centerLeft,
                     child: Text('similar_albums'.localise(), style: Theme.of(context).textTheme.bodyLarge)),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
                     SizedBox(
                       height: 30.h,
                       width: 100.w, 
@@ -145,10 +140,7 @@ class _SimilarAlbumsState extends State<SimilarAlbums> {
                         },
                       ),
                     ),
-                  ],
-                ),
               ],
-            ),
           );
         }
       }

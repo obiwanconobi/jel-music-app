@@ -47,11 +47,7 @@ class _LatestAlbumsState extends State<LatestAlbums> {
         } else {
           // Data is available, build the list
           List<Album> albumsList = snapshot.data!;
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                SizedBox(
+          return SizedBox(
                   height: 22.h,
                   width: MediaQuery.of(context).size.width,
                   child: ListView.builder(
@@ -105,9 +101,6 @@ class _LatestAlbumsState extends State<LatestAlbums> {
                       );
                     },
                   ),
-                ),
-              ],
-            ),
           );
         }
       }

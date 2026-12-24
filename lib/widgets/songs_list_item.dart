@@ -32,16 +32,6 @@ class _SongsListItemState extends State<SongsListItem> {
   var controller = GetIt.instance<SongsListItemController>();
 
 
-
-
-  @override
-  void initState(){
-    super.initState();
-
-    controller.onInit();
-
-  }
-
   StreamModel returnStream(ModelSongs song){
     return StreamModel(id: song.id, composer: song.artist, music: song.id, picture: song.albumPicture, title: song.title, long: song.length, isFavourite: song.favourite, downloaded: song.downloaded, codec: song.codec, bitdepth: song.bitdepth, bitrate: song.bitrate, samplerate: song.samplerate);
   }

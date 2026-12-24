@@ -145,13 +145,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
                       if(_searchController.text.isEmpty){
                         _filteredSongs = songsList;
                       }
-                      return SingleChildScrollView(
-                        child: Column(
-                          children: [
-                             ListView.builder(
-                              shrinkWrap: true,
+                      return ListView.builder(
                               itemCount: _filteredSongs.length,
-                              physics: const BouncingScrollPhysics(),
                               itemBuilder: (context, index) {
                                 return Padding(
                                   padding: EdgeInsets.symmetric(vertical: 8.sp),
@@ -230,10 +225,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                     ),
                                   );
                               },
-                            ),
-                          ],
-                        ),
-                      );
+                            );
                     }
                   }
                 )

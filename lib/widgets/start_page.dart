@@ -32,7 +32,7 @@ class StartPage extends StatefulWidget {
 class _StartPageState extends State<StartPage> {
 
   late ISyncHelper syncHelper;
-  DownloadController downloadsController = DownloadController();
+  DownloadController downloadsController = GetIt.instance<DownloadController>();
   final QuickActionsHandler _quickActionsHandler = QuickActionsHandler();
   late bool launcher;
   Conversions conversions = Conversions();

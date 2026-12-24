@@ -53,21 +53,17 @@ class _FavouriteAlbumsState extends State<FavouriteAlbums> {
               // Data is available, build the list
               List<Album> albumsList = snapshot.data!;
               albumsList.shuffle();
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height:20),
-                    Container(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 0, 0),
-                        child: Text('fav_albums_title'.localise(), style: Theme.of(context).textTheme.bodyLarge,)),
-                    Row(
-                      children: [
-                        SizedBox(
-                          height: 22.h,
-                          width: MediaQuery.of(context).size.width,
-                          child: ListView.builder(
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height:20),
+                  Container(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 0, 0),
+                      child: Text('fav_albums_title'.localise(), style: Theme.of(context).textTheme.bodyLarge,)),
+                  SizedBox(
+                    height: 22.h,
+                    width: MediaQuery.of(context).size.width,
+                    child: ListView.builder(
                             scrollDirection: Axis.horizontal,
                             itemCount: albumsList.length,
                             physics: const BouncingScrollPhysics(),
@@ -119,11 +115,8 @@ class _FavouriteAlbumsState extends State<FavouriteAlbums> {
                             },
                           ),
                         ),
-                      ],
-                    ),
                   ],
-                ),
-              );
+                );
             }
           }
         ),

@@ -105,16 +105,12 @@ class _AlbumPageState extends State<AllAlbumsPage> with AutomaticKeepAliveClient
                       if(_searchController.text.isEmpty){
                         _filteredAlbums = albumsList;
                       }
-                      return SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            GridView.builder(
+                      return GridView.builder(
                               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                                 maxCrossAxisExtent: 60.w, // Adjust this value according to your needs
                                 mainAxisSpacing: 6.w,
                                 mainAxisExtent: 52.w,
                                 ),
-                             shrinkWrap: true,
                               itemCount: _filteredAlbums.length,
                               physics: const BouncingScrollPhysics(),
                               addAutomaticKeepAlives: true,
@@ -190,10 +186,7 @@ class _AlbumPageState extends State<AllAlbumsPage> with AutomaticKeepAliveClient
                                     ),
                                 );
                               },
-                            ),
-                          ],
-                        ),
-                      );
+                            );
                     }
                   }
                 )

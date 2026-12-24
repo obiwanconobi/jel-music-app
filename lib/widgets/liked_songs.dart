@@ -90,9 +90,11 @@ class _LikedSongsState extends State<LikedSongs> {
                     } else {
                       // Data is available, build the list
                       songsList = snapshot.data!;
-                      return SingleChildScrollView(
-                        child: Column(
-                          children: [
+                      return CustomScrollView(
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: Column(
+                              children: [
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.center,
@@ -197,11 +199,12 @@ class _LikedSongsState extends State<LikedSongs> {
                               ),
                             ),
                             const SizedBox(height: 16.0),
-                            ListView.builder(
-                              shrinkWrap: true,
-                              itemCount: songsList.length,
-                              physics: const BouncingScrollPhysics(),
-                              itemBuilder: (context, index) {
+                              ],
+                            ),
+                          ),
+                          SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
                                 return Padding(
                                   padding: EdgeInsets.symmetric(vertical: 8.sp),
                                   child: InkWell(
@@ -275,9 +278,10 @@ class _LikedSongsState extends State<LikedSongs> {
                                     ),
                                   );
                               },
+                              childCount: songsList.length,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       );
                     }
                   }

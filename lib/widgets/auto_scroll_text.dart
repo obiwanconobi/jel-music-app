@@ -26,6 +26,15 @@ class _AutoScrollTextState extends State<AutoScrollText>
     );
     _animation = Tween<double>(begin: 0, end: 1).animate(_animationController)
       ..addListener(_scrollText);
+    _checkIfShouldAnimate();
+  }
+
+  @override
+  void didUpdateWidget(covariant AutoScrollText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) {
+      _checkIfShouldAnimate();
+    }
   }
 
   void _scrollText() {
@@ -63,8 +72,6 @@ class _AutoScrollTextState extends State<AutoScrollText>
 
   @override
   Widget build(BuildContext context) {
-    _checkIfShouldAnimate();
-
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       controller: _scrollController,

@@ -33,10 +33,6 @@ class _StartPageButtonsState extends State<StartPageButtons> {
       panAudio = true;
     }
     super.initState();
-    setState(() {
-      visible = true;
-    //  logger.addToLog(LogModel(logType: "Error", logMessage: "Loading buttons from set state", logDateTime: DateTime.now()));
-    });
   }
 
   @override

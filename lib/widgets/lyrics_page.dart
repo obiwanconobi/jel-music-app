@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:jel_music/controllers/lyrics_page_controller.dart';
@@ -28,46 +29,43 @@ class _LyricsPageState extends State<LyricsPage> {
   String songTitle = "";
 
   List<SyncedLyrics> syncedLyrics = [];
+  List<Duration> _lyricDurations = [];
+  int _activeLyricIndex = -1;
+  StreamSubscription<Duration>? _positionSubscription;
+  bool _didInitialLoad = false;
   bool synced = false;
   @override
   void initState() {
     super.initState();
-    _getData();
   }
 
-  _updateLyrics(Duration currentDuration) {
-    for (var lyric in syncedLyrics) {
-      lyric.active = false;
-    }
-
-    // Find the correct lyric to activate
-    for (int i = 0; i < syncedLyrics.length; i++) {
-      // Convert timestamp strings to Duration objects
-      Duration currentLyricTime = conversions.parseTimeStamp(
-          syncedLyrics[i].timeStamp!);
-
-      // If this is the last lyric
-      if (i == syncedLyrics.length - 1) {
-        if (currentDuration >= currentLyricTime) {
-          syncedLyrics[i].active = true;
-        }
-        break;
+  void _onPositionUpdate(Duration position) {
+    currentDuration = position;
+    if (!synced || _lyricDurations.isEmpty) return;
+    final newIndex = _findActiveLyricIndex(position);
+    if (newIndex == _activeLyricIndex || !mounted) return;
+    setState(() {
+      for (int i = 0; i < syncedLyrics.length; i++) {
+        syncedLyrics[i].active = i == newIndex;
       }
+      _activeLyricIndex = newIndex;
+    });
+  }
 
-      // Get next lyric timestamp
-      Duration nextLyricTime = conversions.parseTimeStamp(
-          syncedLyrics[i + 1].timeStamp!);
-
-      // Check if current duration is between current and next timestamp
-      if (currentDuration >= currentLyricTime &&
-          currentDuration < nextLyricTime) {
-        syncedLyrics[i].active = true;
-        break;
+  int _findActiveLyricIndex(Duration currentDuration) {
+    int low = 0;
+    int high = _lyricDurations.length - 1;
+    int result = -1;
+    while (low <= high) {
+      final mid = (low + high) >> 1;
+      if (_lyricDurations[mid] <= currentDuration) {
+        result = mid;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
       }
     }
-
-    // Trigger a rebuild if needed
-
+    return result;
   }
 
   setSongPosition(Duration duration){
@@ -79,11 +77,23 @@ class _LyricsPageState extends State<LyricsPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final current = MusicControllerProvider.of(context).currentSource;
-    if (!identical(current, _lastSource)) {
+    final musicController = MusicControllerProvider.of(context);
+    if (_positionSubscription == null) {
+      _positionSubscription =
+          musicController.durationStream.listen(_onPositionUpdate);
+    }
+    final current = musicController.currentSource;
+    if (!_didInitialLoad || !identical(current, _lastSource)) {
+      _didInitialLoad = true;
       _lastSource = current;
       _getData();
     }
+  }
+
+  @override
+  void dispose() {
+    _positionSubscription?.cancel();
+    super.dispose();
   }
 
 
@@ -98,6 +108,8 @@ class _LyricsPageState extends State<LyricsPage> {
         setState(() {
           synced = false;
           syncedLyrics.clear();
+          _lyricDurations.clear();
+          _activeLyricIndex = -1;
           lyricsFuture = "";
         });
       }
@@ -108,11 +120,20 @@ class _LyricsPageState extends State<LyricsPage> {
         if(test.startsWith("[")){
           synced = true;
           int counter = 0;
+          _lyricDurations.clear();
+          _activeLyricIndex = -1;
           for(var line in test.split('\n')){
             var timestamp = line.replaceRange(10,line.length, '');
             var value = line.replaceRange(0, 10, '');
             syncedLyrics.add(SyncedLyrics(index: counter, timeStamp: timestamp, value: value, active: false));
+            _lyricDurations.add(conversions.parseTimeStamp(timestamp));
             counter++;
+          }
+          if(currentDuration != null && _lyricDurations.isNotEmpty){
+            _activeLyricIndex = _findActiveLyricIndex(currentDuration!);
+            for (int i = 0; i < syncedLyrics.length; i++) {
+              syncedLyrics[i].active = i == _activeLyricIndex;
+            }
           }
         }
         lyricsFuture = test;
@@ -129,6 +150,8 @@ class _LyricsPageState extends State<LyricsPage> {
       setState(() {
         synced = false;
         syncedLyrics.clear();
+        _lyricDurations.clear();
+        _activeLyricIndex = -1;
         lyricsFuture = "No Lyrics Available";
       });
     }
@@ -145,54 +168,42 @@ class _LyricsPageState extends State<LyricsPage> {
               .title ??
               ''),
       ),
-      body: SingleChildScrollView(child: !synced ?
-    Text(lyricsFuture) :
-    Consumer<MusicController>(
-        builder: (context, musicController, snapshot) {
-          if (musicController.currentQueue == null) {
-            return const Center(
-              child: Text('no_data_error'),
-            );
-          } else {
-            return StreamBuilder<Duration>(
-                stream: musicController.durationStream,
-                builder: (context, snapshot) {
-                  if (snapshot.hasData) {
-                    currentDuration = snapshot.data;
-                    _updateLyrics(currentDuration!);
-                  }
+      body: !synced
+          ? SingleChildScrollView(child: Text(lyricsFuture))
+          : Consumer<MusicController>(
+              builder: (context, musicController, snapshot) {
+                if (musicController.currentQueue == null) {
+                  return const Center(
+                    child: Text('no_data_error'),
+                  );
+                } else {
                   return SizedBox(
-                      height: 90.h,
-                      child: ListView.builder(
-                        itemCount: syncedLyrics.length,
-                        itemBuilder: (context, index) =>
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                  bottom: 12.0),
-                              child: InkWell(
-                                onTap: () => {
-                                  setSongPosition(
-                                      conversions.parseTimeStamp(
-                                          syncedLyrics[index].timeStamp!))
-                                },
-                                child: Text(
-                                  syncedLyrics[index].value!,
-                                  style: syncedLyrics[index].active!
-                                      ? TextStyle(color: Colors.blue)
-                                      : Theme
-                                      .of(context)
-                                      .textTheme
-                                      .bodyMedium,
-                                ),
-                              ),
-                            ),
-                      ));
+                    height: 90.h,
+                    child: ListView.builder(
+                      itemCount: syncedLyrics.length,
+                      itemBuilder: (context, index) => Padding(
+                        padding: const EdgeInsets.only(bottom: 12.0),
+                        child: InkWell(
+                          onTap: () => {
+                            setSongPosition(
+                                index < _lyricDurations.length
+                                    ? _lyricDurations[index]
+                                    : conversions.parseTimeStamp(
+                                        syncedLyrics[index].timeStamp!))
+                          },
+                          child: Text(
+                            syncedLyrics[index].value!,
+                            style: syncedLyrics[index].active!
+                                ? TextStyle(color: Colors.blue)
+                                : Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
                 }
-            );
-          }
-        }
-    )
-      )
+              },
+            ),
     );
   }
 }

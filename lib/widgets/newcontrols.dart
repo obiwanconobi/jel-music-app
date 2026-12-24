@@ -35,13 +35,18 @@ class _ControlsState extends State<Controls> {
   List<Color> colorList = [];
 
   final QuickActionsHandler _quickActionsHandler = QuickActionsHandler();
-  void onInit(){
+
+  @override
+  void initState() {
+    super.initState();
     for (var i = 0; i < 10; i++) {
       colorList.add(conversions.returnColor());
     }
     jellyfinHandler = GetIt.instance<IHandler>(instanceName: serverType);
-    MusicControllerProvider.of(context, listen: true).onInit();
- 
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      MusicControllerProvider.of(context, listen: false).onInit();
+    });
   }
 
   _getQueue(){
@@ -143,9 +148,11 @@ class _ControlsState extends State<Controls> {
 
   @override
   Widget build(BuildContext context) {
-    onInit();
+    final canSwipe = context.select<MusicController, bool>(
+      (controller) => controller.currentQueue?.isNotEmpty ?? false,
+    );
     return  SolidBottomSheet(
-      canUserSwipe: MusicControllerProvider.of(context, listen: true).currentQueue?.isNotEmpty ?? false,
+      canUserSwipe: canSwipe,
       maxHeight: 70.h,
       autoSwiped: true,
       draggableBody: true,

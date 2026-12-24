@@ -48,11 +48,7 @@ class _FavouriteArtistsState extends State<FavouriteArtists> {
           // Data is available, build the list
           List<Artists> artistsList = snapshot.data!;
           artistsList.shuffle();
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                SizedBox(
+          return SizedBox(
                   height: 20.h,
                   width: MediaQuery.of(context).size.width,
                   child: ListView.builder(
@@ -103,9 +99,6 @@ class _FavouriteArtistsState extends State<FavouriteArtists> {
                       );
                     },
                   ),
-                ),
-              ],
-            ),
           );
         }
       }

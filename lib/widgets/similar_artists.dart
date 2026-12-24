@@ -67,16 +67,12 @@ class _SimilarArtistsState extends State<SimilarArtists> {
         } else {
           // Data is available, build the list
           List<Artists> artistsList = snapshot.data!;
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Column(
+          return Column(
               children: [
                 Container(
                     padding: const EdgeInsets.fromLTRB(20, 10, 0, 10),
                     alignment: Alignment.centerLeft,
                     child:  Text('similar_artists'.localise(), style:Theme.of(context).textTheme.bodyLarge)),
-                Row(
-                  children: [
                     SizedBox(
                       height: 22.h,
                       width: MediaQuery.of(context).size.width,
@@ -133,10 +129,7 @@ class _SimilarArtistsState extends State<SimilarArtists> {
                         },
                       ),
                     ),
-                  ],
-                ),
               ],
-            ),
           );
         }
       }
